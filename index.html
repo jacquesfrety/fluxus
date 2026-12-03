@@ -488,6 +488,7 @@
   html[data-theme="light"] .tcard.mc-animation{--mc:#8E5CCB;--mbg:#F1EBFA;--mink:#171A1F;--mon:#fff;}
   html[data-theme="light"] .tcard.mc-game{--mc:#2F7FBF;--mbg:#E6F2FB;--mink:#171A1F;--mon:#fff;}
   html[data-theme="light"] .tcard.mc-vfx{--mc:#C8672B;--mbg:#FCEEE2;--mink:#171A1F;--mon:#fff;}
+  [data-drop].drop-over{outline:2px dashed var(--gold,#D9A441);outline-offset:-2px;background:color-mix(in srgb, var(--gold,#D9A441) 10%, transparent);border-radius:8px;}
   .inactive-section{margin-top:26px;border-top:2px dashed var(--line);padding-top:14px;}
   .inactive-section > summary{cursor:pointer;font-weight:700;font-size:13px;letter-spacing:.06em;text-transform:uppercase;color:var(--ink-dim);padding:4px 0 12px;}
   .inactive-section > summary .faint{text-transform:none;letter-spacing:0;font-weight:400;}
@@ -753,7 +754,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-11-28 15:14</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-03 09:12</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -6162,7 +6163,7 @@ function openNewPostDrawer(){
       </div>
       <div class="field"><label>Title</label><input id="new-post-title" placeholder="Short summary"></div>
       <div class="field"><label>Description</label><textarea id="new-post-desc" rows="5" placeholder="What's happening? What would you like to see?"></textarea></div>
-      <div class="field">
+      <div class="field" data-drop="post">
         <label>Screenshot <span class="faint" style="text-transform:none;font-weight:400">(optional)</span></label>
         <div id="post-image-preview-wrap"></div>
         <label class="btn btn-sm">📎 Attach image<input type="file" accept="image/*" style="display:none" onchange="handlePostImagePick(event)"></label>
@@ -6286,7 +6287,7 @@ function renderPostDrawerContent(postId){
               </div>
             </div>`).join('') : '<div class="chat-empty">No comments yet.</div>'}
         </div>
-        <div class="chat-compose">
+        <div class="chat-compose" data-drop="comment">
           <textarea id="post-comment-input" placeholder="Add a comment… type @ to tag someone"></textarea>
           <div id="post-comment-image-preview-wrap"></div>
           <div class="chat-compose-foot" style="position:relative">
@@ -7929,7 +7930,7 @@ function renderDrawerContent(taskId){
       <div class="chat-divider">
         <h3>Conversation</h3>
         <div id="chat-thread" class="chat-thread"><div class="chat-empty">Loading…</div></div>
-        <div class="chat-compose">
+        <div class="chat-compose" data-drop="chat">
           <div id="chat-reply-banner"></div>
           <textarea id="chat-input" placeholder="Post an update, or type @ to tag someone…"></textarea>
           <div id="chat-preview-wrap"></div>
@@ -8224,6 +8225,31 @@ document.addEventListener('paste', (e)=>{
   else handlePostCommentImagePick({target:{files:[files[0]], value:''}});
   toast(files.length>1 ? `${files.length} images pasted` : 'Image pasted — press Post to send');
 });
+/* Drag & drop images onto the task chat, a Support comment box or the new-post screenshot field */
+(function(){
+  const hasFiles = e => e.dataTransfer && Array.from(e.dataTransfer.types||[]).includes('Files');
+  const zoneOf = e => (e.target && e.target.closest) ? e.target.closest('[data-drop]') : null;
+  let lastZone = null;
+  const clear = ()=>{ if(lastZone){ lastZone.classList.remove('drop-over'); lastZone = null; } };
+  document.addEventListener('dragover', e=>{
+    if(!hasFiles(e)) return;
+    const z = zoneOf(e); if(!z){ clear(); return; }
+    e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+    if(z!==lastZone){ clear(); lastZone = z; z.classList.add('drop-over'); }
+  });
+  document.addEventListener('dragleave', e=>{ if(!e.relatedTarget) clear(); });
+  document.addEventListener('drop', e=>{
+    if(!hasFiles(e)) return;
+    const z = zoneOf(e); clear(); if(!z) return;
+    e.preventDefault();
+    const imgs = Array.from(e.dataTransfer.files||[]).filter(f=>/^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name));
+    if(!imgs.length){ toast('Only image files can be dropped here'); return; }
+    const kind = z.dataset.drop;
+    if(kind==='chat'){ handleImagePick({target:{files:imgs, value:''}}); toast(imgs.length>1 ? `${imgs.length} images added — press Post to send` : 'Image added — press Post to send'); }
+    else if(kind==='comment'){ handlePostCommentImagePick({target:{files:[imgs[0]], value:''}}); toast('Image added — press Post to send'); }
+    else if(kind==='post'){ handlePostImagePick({target:{files:[imgs[0]], value:''}}); toast('Image attached'); }
+  });
+})();
 function removePendingImageFile(idx){
   pendingImageFiles.splice(idx,1);
   renderChatImagePreviews();
