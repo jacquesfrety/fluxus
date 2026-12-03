@@ -754,7 +754,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-03 09:12</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-03 13:39</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -1073,12 +1073,27 @@ async function driveApiList(folderId){
   const data = await res.json();
   return data.files || [];
 }
+const DRIVE_UPLOAD_FIELDS = 'id,name,thumbnailLink,webViewLink,mimeType';
 async function driveApiUpload(file, folderId){
+  if(file.size > 4*1024*1024){
+    // videos / big files: Drive's resumable upload (one request carrying the whole file)
+    const init = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&fields='+DRIVE_UPLOAD_FIELDS, {
+      method:'POST',
+      headers: driveHeaders({'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type': file.type||'application/octet-stream','X-Upload-Content-Length': String(file.size)}),
+      body: JSON.stringify({ name:file.name, parents:[folderId] })
+    });
+    if(!init.ok) throw new Error('upload init failed: '+init.status);
+    const loc = init.headers.get('Location');
+    if(!loc) throw new Error('upload init: no session URL');
+    const put = await fetch(loc, { method:'PUT', headers:{'Content-Type': file.type||'application/octet-stream'}, body:file });
+    if(!put.ok) throw new Error('upload failed: '+put.status);
+    return put.json();
+  }
   const metadata = { name: file.name, parents: [folderId] };
   const form = new FormData();
   form.append('metadata', new Blob([JSON.stringify(metadata)], {type:'application/json'}));
   form.append('file', file);
-  const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields=id,name,thumbnailLink,webViewLink,mimeType', {
+  const res = await fetch('https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart&fields='+DRIVE_UPLOAD_FIELDS, {
     method: 'POST', headers: driveHeaders(), body: form
   });
   if(!res.ok) throw new Error('upload failed: '+res.status);
@@ -1128,6 +1143,23 @@ function driveThumbLarge(thumbnailLink, size){
   if(!thumbnailLink) return '';
   return /=s\d+$/.test(thumbnailLink) ? thumbnailLink.replace(/=s\d+$/, '=s'+(size||1600)) : thumbnailLink;
 }
+function chatIsVideo(df){ return !!df && (/^video\//.test(df.mimeType||'') || GALLERY_VIDEO_RE.test(df.name||'')); }
+function chatVideoTile(taskId, msgId, df){
+  const click = `openChatVideo('${esc(taskId)}','${esc(msgId)}','${esc(df.id)}')`;
+  const play = '<span style="position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);width:38px;height:38px;border-radius:50%;background:rgba(0,0,0,.6);color:#fff;display:flex;align-items:center;justify-content:center;font-size:16px;padding-left:3px">▶</span>';
+  const label = `<span style="position:absolute;left:0;right:0;bottom:0;padding:3px 6px;font-size:10.5px;color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.7));white-space:nowrap;overflow:hidden;text-overflow:ellipsis;border-radius:0 0 6px 6px">${esc(df.name||'video')}</span>`;
+  const inner = df.thumbnailLink
+    ? `<img class="chat-img" style="cursor:pointer" src="${esc(df.thumbnailLink)}" onerror="this.style.display='none'">`
+    : `<div class="chat-img" style="cursor:pointer;width:160px;height:100px;display:flex;align-items:center;justify-content:center;background:var(--line)"></div>`;
+  return `<div style="position:relative;display:inline-block;cursor:pointer" title="${esc(df.name||'video')}" onclick="${click}">${inner}${play}${label}</div>`;
+}
+function openChatVideo(taskId, msgId, fileId){
+  const msg = (state.chatCache[taskId]||[]).find(x=>x.id===msgId);
+  const df = msg && ((msg.driveFiles||[]).find(x=>x.id===fileId) || (msg.driveFile && msg.driveFile.id===fileId ? msg.driveFile : null));
+  if(!df) return;
+  if(!state.driveSignedIn){ toast('Connect Google Drive first (Documents page) to play videos here'); return; }
+  openVideoReview({ id:df.id, name:df.name||'video', webViewLink:df.webViewLink||'', mimeType:df.mimeType||'video/mp4' });
+}
 async function chatImgError(img){
   const taskId = img.dataset.taskId, msgId = img.dataset.msgId, fileId = img.dataset.fileId;
   const msgs = state.chatCache[taskId] || [];
@@ -1168,8 +1200,8 @@ async function chatImgError(img){
 function openChatImageLightbox(taskId, msgId, fileId){
   const msgs = state.chatCache[taskId] || [];
   const msg = msgs.find(x=>x.id===msgId);
-  const group = (msg && msg.driveFiles && msg.driveFiles.length) ? msg.driveFiles
-    : (msg && msg.driveFile ? [msg.driveFile] : []);
+  const group = ((msg && msg.driveFiles && msg.driveFiles.length) ? msg.driveFiles
+    : (msg && msg.driveFile ? [msg.driveFile] : [])).filter(df=>!chatIsVideo(df)); // videos open in the player, not the image viewer
   const idx = group.findIndex(df=>df.id===fileId);
   const df = idx>=0 ? group[idx] : group[0];
   if(!df) return;
@@ -7936,8 +7968,8 @@ function renderDrawerContent(taskId){
           <div id="chat-preview-wrap"></div>
           <div class="chat-compose-foot" style="position:relative">
             <div class="row" style="gap:6px">
-              <button type="button" class="btn btn-sm btn-ghost" style="margin:0" onclick="handleImageButtonClick()">📎 Image</button>
-              <input type="file" id="chat-image-input" accept="image/*" multiple style="display:none" onchange="handleImagePick(event)">
+              <button type="button" class="btn btn-sm btn-ghost" style="margin:0" onclick="handleImageButtonClick()">📎 Media</button>
+              <input type="file" id="chat-image-input" accept="image/*,video/*,.mov,.mp4,.webm,.mkv,.avi,.m4v" multiple style="display:none" onchange="handleImagePick(event)">
               <button class="btn btn-sm btn-ghost" onclick="toggleMentionPicker('mention-picker','chat-input')">@ Tag</button>
               <div id="mention-picker"></div>
             </div>
@@ -8200,13 +8232,18 @@ function handleImageButtonClick(){
   }
   if(!state.driveSignedIn){
     signInGoogleDrive();
-    toast('Signing in… once that finishes, click 📎 Image again to pick a photo');
+    toast('Signing in… once that finishes, click 📎 Media again to pick a photo or video');
     return;
   }
   document.getElementById('chat-image-input').click();
 }
 function handleImagePick(e){
-  const files = Array.from(e.target.files||[]); if(!files.length) return;
+  let files = Array.from(e.target.files||[]); if(!files.length) return;
+  files = files.filter(f=>/^(image|video)\//.test(f.type) || /\.(heic|heif|mp4|mov|m4v|webm|mkv|avi)$/i.test(f.name));
+  const MAX_MB = 500;
+  const tooBig = files.filter(f=>f.size > MAX_MB*1024*1024);
+  if(tooBig.length){ toast(`“${tooBig[0].name}” is over ${MAX_MB} MB — compress it or upload it in Documents`); files = files.filter(f=>f.size <= MAX_MB*1024*1024); }
+  if(!files.length) return;
   pendingImageFiles.push(...files);
   renderChatImagePreviews();
   e.target.value = ''; // clear so picking the same file again (after removing it) still fires onchange
@@ -8242,10 +8279,10 @@ document.addEventListener('paste', (e)=>{
     if(!hasFiles(e)) return;
     const z = zoneOf(e); clear(); if(!z) return;
     e.preventDefault();
-    const imgs = Array.from(e.dataTransfer.files||[]).filter(f=>/^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name));
-    if(!imgs.length){ toast('Only image files can be dropped here'); return; }
     const kind = z.dataset.drop;
-    if(kind==='chat'){ handleImagePick({target:{files:imgs, value:''}}); toast(imgs.length>1 ? `${imgs.length} images added — press Post to send` : 'Image added — press Post to send'); }
+    const imgs = Array.from(e.dataTransfer.files||[]).filter(f=>/^image\//.test(f.type) || /\.(heic|heif)$/i.test(f.name) || (kind==='chat' && (/^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(f.name))));
+    if(!imgs.length){ toast(kind==='chat' ? 'Only images and videos can be dropped here' : 'Only image files can be dropped here'); return; }
+    if(kind==='chat'){ handleImagePick({target:{files:imgs, value:''}}); toast(imgs.length>1 ? `${imgs.length} files added — press Post to send` : 'File added — press Post to send'); }
     else if(kind==='comment'){ handlePostCommentImagePick({target:{files:[imgs[0]], value:''}}); toast('Image added — press Post to send'); }
     else if(kind==='post'){ handlePostImagePick({target:{files:[imgs[0]], value:''}}); toast('Image attached'); }
   });
@@ -8258,10 +8295,16 @@ function renderChatImagePreviews(){
   const wrap = document.getElementById('chat-preview-wrap');
   if(!wrap) return;
   if(!pendingImageFiles.length){ wrap.innerHTML = ''; return; }
-  Promise.all(pendingImageFiles.map(f=>resizeImage(f, 300, 0.7))).then(dataUrls=>{
-    wrap.innerHTML = dataUrls.map((dataUrl,idx)=>
-      `<div class="chat-preview"><img src="${dataUrl}"><button onclick="removePendingImageFile(${idx})">✕</button></div>`
-    ).join('');
+  const isVid = f => /^video\//.test(f.type) || /\.(mp4|mov|m4v|webm|mkv|avi)$/i.test(f.name);
+  Promise.all(pendingImageFiles.map(f=> isVid(f) ? Promise.resolve(null) : resizeImage(f, 300, 0.7).catch(()=>''))).then(dataUrls=>{
+    wrap.innerHTML = dataUrls.map((dataUrl,idx)=>{
+      const f = pendingImageFiles[idx];
+      if(dataUrl===null){
+        const mb = (f.size/1048576).toFixed(f.size>10485760?0:1);
+        return `<div class="chat-preview"><video src="${URL.createObjectURL(f)}#t=0.1" preload="metadata" muted style="max-height:90px;border-radius:6px;border:1px solid var(--line);display:block"></video><span style="position:absolute;left:6px;bottom:6px;font-size:11px;background:rgba(0,0,0,.65);color:#fff;border-radius:4px;padding:1px 5px">🎬 ${mb} MB</span><button onclick="removePendingImageFile(${idx})">✕</button></div>`;
+      }
+      return `<div class="chat-preview"><img src="${dataUrl}"><button onclick="removePendingImageFile(${idx})">✕</button></div>`;
+    }).join('');
   });
 }
 function resizeImage(file, maxDim, quality){
@@ -8394,7 +8437,7 @@ async function renderChat(taskId){
           ${m.replyTo?`<div class="chat-reply-quote">↩ ${esc(m.replyTo.author)}: ${esc(m.replyTo.snippet)}</div>`:''}
           ${m.text?`<div class="chat-text">${renderMentionText(m.text)}</div>`:''}
           ${m.driveFiles && m.driveFiles.length
-            ? `<div class="chat-img-grid">${m.driveFiles.map(df => df.thumbnailLink
+            ? `<div class="chat-img-grid">${m.driveFiles.map(df => chatIsVideo(df) ? chatVideoTile(taskId, m.id, df) : df.thumbnailLink
                 ? `<img class="chat-img" src="${esc(df.thumbnailLink)}" data-task-id="${esc(taskId)}" data-msg-id="${esc(m.id)}" data-file-id="${esc(df.id)}" onclick="openChatImageLightbox('${esc(taskId)}','${esc(m.id)}','${esc(df.id)}')" onerror="chatImgError(this)">`
                 : '').join('')}</div>`
             : (m.driveFile && m.driveFile.thumbnailLink
@@ -8544,7 +8587,7 @@ async function postMessage(taskId){
     const msg = {id:uid('m'), author: state.currentUser, text, ts: Date.now()};
     if(pendingImageFiles.length){
       if(!state.driveSignedIn){
-        toast('Sign in with Google (Documents page) to attach a photo');
+        toast('Sign in with Google (Documents page) to attach a photo or video');
         return;
       }
       if(!driveFolderId(state.project.driveUrl)){
@@ -8559,12 +8602,12 @@ async function postMessage(taskId){
         const uploads = [];
         for(const file of pendingImageFiles){
           const uploaded = await driveApiUpload(file, folderId);
-          uploads.push({ id: uploaded.id, name: uploaded.name, thumbnailLink: uploaded.thumbnailLink||'', webViewLink: uploaded.webViewLink||'' });
+          uploads.push({ id: uploaded.id, name: uploaded.name, thumbnailLink: uploaded.thumbnailLink||'', webViewLink: uploaded.webViewLink||'', mimeType: uploaded.mimeType||file.type||'' });
         }
         msg.driveFiles = uploads;
       }catch(err){
         console.error(err);
-        toast('Could not upload the photo — message not sent');
+        toast('Could not upload the file — message not sent');
         return;
       }
     }
@@ -8575,7 +8618,7 @@ async function postMessage(taskId){
 
     const task = state.tasks.find(x=>x.id===taskId);
     const taskName = task ? task.name : taskId;
-    const snippet = (text||(pendingImageFiles.length>1?'(photos)':'(photo)')).slice(0,60) + (text.length>60?'…':'');
+    const snippet = (text||(pendingImageFiles.length>1?'(media)':(pendingImageFiles[0] && /^video\//.test(pendingImageFiles[0].type) ? '(video)' : '(photo)'))).slice(0,60) + (text.length>60?'…':'');
 
     if(replyingTo && replyingTo.author && replyingTo.author!==state.currentUser){
       await addNotification(replyingTo.author, 'reply', taskId, taskName, state.currentUser, snippet);
