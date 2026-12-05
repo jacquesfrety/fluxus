@@ -180,7 +180,7 @@
   .vr-btnrow{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-top:6px;}
   .vr-frame{font-size:12.5px;font-variant-numeric:tabular-nums;color:var(--ink);padding:0 8px;}
   .vr-colors{display:inline-flex;gap:5px;align-items:center;}
-  .vr-color{width:16px;height:16px;border-radius:50%;cursor:pointer;border:2px solid transparent;display:inline-block;}
+  .vr-color{width:16px;height:16px;border-radius:50%;cursor:pointer;border:2px solid transparent;display:inline-block;box-shadow:inset 0 0 0 1px rgba(255,255,255,.45);}
   .vr-color.sel{border-color:var(--ink);}
   .vr-leg{display:inline-block;width:8px;height:8px;border-radius:2px;margin:0 3px 0 8px;vertical-align:middle;}
   .vr-side{flex:0 0 340px;display:flex;flex-direction:column;background:var(--surface);border-left:1px solid var(--line);min-height:0;}
@@ -755,7 +755,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-05 17:47</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-05 17:51</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -6578,7 +6578,7 @@ function wireDriveModelThumbs(){
    Opens full-screen for any video of the team drive. Notes live in the shared Firestore key 'videoNotes':
    {id, fileId, t (seconds, = frame / fps — null for an overall comment), text, strokes [{c, p:[[x,y]…]}] (0–1 coords),
     author, ts, resolved, replies [{id,author,ts,text}]}. Frame numbers use the project FPS (Project settings). */
-const VR_COLORS = ['#FF4D4F','#FFD24A','#4ADE80','#FFFFFF'];
+const VR_COLORS = ['#FF4D4F','#FFD24A','#4ADE80','#FFFFFF','#000000'];
 let vr = null;
 function mergeVideoNotes(server, local, base){
   const m = mergeColl(server, local, base);
@@ -7126,7 +7126,8 @@ function applyDriveCursor(){
 }
 // deliberately more saturated/vivid than the app's muted --red/--green/--blue theme tokens, so a
 // pin or a drawn mark stays eye-catching against a screenshot or render instead of blending in
-const MARKER_COLORS = { red:'#FF2D2D', green:'#12B84C', blue:'#1665F0' };
+const MARKER_COLORS = { red:'#FF2D2D', green:'#12B84C', blue:'#1665F0', yellow:'#FFD60A', black:'#000000', white:'#FFFFFF' };
+const MARKER_COLOR_ORDER = ['red','yellow','green','blue','black','white'];
 function driveColorHex(color){
   return MARKER_COLORS[color] || MARKER_COLORS.red;
 }
@@ -7138,9 +7139,7 @@ function refreshDriveToolbar(fileId){
     <button class="btn btn-sm ${state.drawMode?'btn-gold':'btn-ghost'}" onclick="event.stopPropagation();toggleDriveDrawMode()">🖊 ${state.drawMode?'Drawing…':'Draw'}</button>
     <button class="btn btn-sm btn-ghost" onclick="event.stopPropagation();undoLastMark('${esc(fileId)}')">↩ Undo</button>
     ${state.drawMode ? `
-      <span class="dm-color-swatch ${state.drawColor==='red'?'active':''}" style="background:${MARKER_COLORS.red}" title="Red" onclick="event.stopPropagation();setDrawColor('red')"></span>
-      <span class="dm-color-swatch ${state.drawColor==='green'?'active':''}" style="background:${MARKER_COLORS.green}" title="Green" onclick="event.stopPropagation();setDrawColor('green')"></span>
-      <span class="dm-color-swatch ${state.drawColor==='blue'?'active':''}" style="background:${MARKER_COLORS.blue}" title="Blue" onclick="event.stopPropagation();setDrawColor('blue')"></span>
+      ${MARKER_COLOR_ORDER.map(c=>`<span class="dm-color-swatch ${state.drawColor===c?'active':''}" style="background:${MARKER_COLORS[c]}" title="${c[0].toUpperCase()+c.slice(1)}" onclick="event.stopPropagation();setDrawColor('${c}')"></span>`).join('')}
       <button class="btn btn-sm btn-ghost" onclick="event.stopPropagation();clearMyDrawings('${esc(fileId)}')">🗑 Clear mine</button>
     ` : ''}
   `;
