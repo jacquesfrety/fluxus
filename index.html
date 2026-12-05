@@ -634,6 +634,7 @@
   .drive-lightbox-nav-prev{left:18px;}
   .drive-lightbox-nav-next{right:18px;}
   @media (max-width:640px){ .drive-lightbox-nav{width:38px;height:38px;font-size:20px;} .drive-lightbox-nav-prev{left:8px;} .drive-lightbox-nav-next{right:8px;} }
+  .dm-stage{position:relative;display:inline-block;line-height:normal;}  /* toolbar sits here, NOT inside the zoomed .dm-image-wrap, so it stays put while the image zooms/pans */
   .dm-image-wrap{position:relative;display:inline-block;line-height:normal;}
   .dm-image-wrap img{display:block;}
   .dm-pins-layer{position:absolute;inset:0;pointer-events:none;}
@@ -754,7 +755,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-03 13:39</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-05 17:47</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -6956,12 +6957,11 @@ async function openDriveMedia(f, kind){
       ? `<iframe class="drive-pdf-frame" src="${url}" title="${esc(f.name||'PDF')}"></iframe>`
       : kind === 'model'
       ? `<model-viewer class="drive-model-viewer" src="${url}" camera-controls auto-rotate shadow-intensity="1" exposure="1" alt="${esc(f.name||'3D model')}"></model-viewer>`
-      : `<div class="dm-image-wrap" id="drive-lightbox-imgwrap" onclick="driveImageWrapClick(event)">
+      : `<div class="dm-stage"><div class="dm-image-wrap" id="drive-lightbox-imgwrap" onclick="driveImageWrapClick(event)">
           <img id="drive-lightbox-img" src="${url}">
           <svg class="dm-draw-layer ${state.drawMode?'active':''}" id="drive-lightbox-draw" viewBox="0 0 1 1" preserveAspectRatio="none"></svg>
           <div class="dm-pins-layer" id="drive-lightbox-pins"></div>
-          <div class="dm-pin-toolbar" id="drive-lightbox-toolbar"></div>
-        </div>`;
+        </div><div class="dm-pin-toolbar" id="drive-lightbox-toolbar"></div></div>`;
     document.getElementById('drive-lightbox-hint').textContent = kind === 'image' ? 'Scroll to zoom · drag to pan · double-click to reset'
       : kind === 'model' ? 'Drag to rotate · scroll to zoom'
       : '';
@@ -7008,12 +7008,11 @@ function openMediaLightbox(fileId, imgUrl, webViewLink, group, groupIndex, name)
     if(prevBtn) prevBtn.style.visibility = 'hidden';
     if(nextBtn) nextBtn.style.visibility = 'hidden';
   }
-  content.innerHTML = `<div class="dm-image-wrap" id="drive-lightbox-imgwrap" onclick="driveImageWrapClick(event)">
+  content.innerHTML = `<div class="dm-stage"><div class="dm-image-wrap" id="drive-lightbox-imgwrap" onclick="driveImageWrapClick(event)">
       <img id="drive-lightbox-img" src="${esc(imgUrl)}">
       <svg class="dm-draw-layer ${state.drawMode?'active':''}" id="drive-lightbox-draw" viewBox="0 0 1 1" preserveAspectRatio="none"></svg>
       <div class="dm-pins-layer" id="drive-lightbox-pins"></div>
-      <div class="dm-pin-toolbar" id="drive-lightbox-toolbar"></div>
-    </div>`;
+    </div><div class="dm-pin-toolbar" id="drive-lightbox-toolbar"></div></div>`;
   const wrap = document.getElementById('drive-lightbox-imgwrap');
   const svg = document.getElementById('drive-lightbox-draw');
   wireDriveImageZoom(wrap, document.getElementById('drive-lightbox-img'));
