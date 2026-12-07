@@ -755,7 +755,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-05 17:51</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-07 14:00</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -6203,6 +6203,8 @@ function openNewPostDrawer(){
       </div>
       <button class="btn btn-gold" id="new-post-btn" onclick="createPost()">Post</button>
     </div>`;
+  { const t = draftLoadText('newpost:title'), d = draftLoadText('newpost:desc');
+    if(t || d){ document.getElementById('new-post-title').value = t; document.getElementById('new-post-desc').value = d; toast('Draft restored'); } }
 }
 let pendingPostImageFile = null;
 function handlePostImagePick(e){
@@ -6250,6 +6252,7 @@ async function createPost(){
   }
   state.forumPosts.push(post);
   pendingPostImageFile = null;
+  draftClear('newpost:title'); draftClear('newpost:desc');
   await saveForumPosts();
   const snippet = (description||'(no description)').slice(0,60) + ((description||'').length>60?'…':'');
   for(const name of adminNotificationTargets()){
@@ -6272,6 +6275,7 @@ function openPostDrawer(postId){
   drawer.classList.add('open');
   drawer.innerHTML = renderPostDrawerContent(postId);
   wireMentionAutocomplete('post-comment-input');
+  draftRestoreInto('post-comment-input');
 }
 function renderPostDrawerContent(postId){
   const p = state.forumPosts.find(x=>x.id===postId); if(!p) return '';
@@ -6413,6 +6417,7 @@ async function postForumComment(postId){
       told.add(name);
       await addNotification(name, 'forumcomment', 'post:'+p.id, p.title, state.currentUser, commentSnippet);
     }
+    draftClear('comment:'+postId);
     document.getElementById('drawer').innerHTML = renderPostDrawerContent(postId);
     wireMentionAutocomplete('post-comment-input');
     render();
@@ -7843,6 +7848,112 @@ async function deleteDocument(docId){
   render();
 }
 
+/* ============================= DRAFTS =============================
+   Unsent text (task chat, Support comments, new post) is saved as you type in localStorage; photos/videos picked for a chat message
+   are kept in IndexedDB (files up to DRAFT_MEDIA_MAX each). Everything is per project and per task/post, stays on this browser only,
+   is deleted when the message is posted, and anything older than 30 days is dropped. */
+const DRAFT_TTL_MS = 30*24*3600*1000;
+const DRAFT_MEDIA_MAX = 50*1024*1024;
+function draftScopeFor(elId){
+  const d = state.drawerTaskId || '';
+  if(elId==='chat-input') return d && !String(d).startsWith('post:') ? 'chat:'+d : null;
+  if(elId==='post-comment-input') return String(d).startsWith('post:') ? 'comment:'+String(d).slice(5) : null;
+  if(elId==='new-post-title') return 'newpost:title';
+  if(elId==='new-post-desc') return 'newpost:desc';
+  return null;
+}
+const draftLsKey = scope => 'fluxus.draft.'+state.projectId+'.'+scope;
+function draftSaveText(scope, text){
+  if(!scope || !state.projectId) return;
+  try{
+    if(text && text.trim()) localStorage.setItem(draftLsKey(scope), JSON.stringify({t:text, ts:Date.now()}));
+    else localStorage.removeItem(draftLsKey(scope));
+  }catch(e){}
+}
+function draftLoadText(scope){
+  try{ const o = JSON.parse(localStorage.getItem(draftLsKey(scope))||'null'); return (o && o.t) ? o.t : ''; }catch(e){ return ''; }
+}
+function draftRestoreInto(elId){
+  const el = document.getElementById(elId); if(!el || el.value) return false;
+  const scope = draftScopeFor(elId); if(!scope) return false;
+  const t = draftLoadText(scope); if(!t) return false;
+  el.value = t; toast('Draft restored');
+  return true;
+}
+let _draftTimers = {};
+document.addEventListener('input', e=>{
+  const el = e.target; if(!el || !el.id) return;
+  const scope = draftScopeFor(el.id); if(!scope) return;
+  clearTimeout(_draftTimers[el.id]);
+  _draftTimers[el.id] = setTimeout(()=>draftSaveText(scope, el.value), 250);
+});
+/* --- media drafts (IndexedDB) --- */
+let _draftDb = null;
+function draftDb(){
+  if(_draftDb) return _draftDb;
+  _draftDb = new Promise((resolve, reject)=>{
+    try{
+      const req = indexedDB.open('fluxus-drafts', 1);
+      req.onupgradeneeded = ()=>{ req.result.createObjectStore('media'); };
+      req.onsuccess = ()=>resolve(req.result);
+      req.onerror = ()=>reject(req.error);
+    }catch(e){ reject(e); }
+  });
+  return _draftDb;
+}
+async function draftIdb(mode, fn){
+  try{
+    const db0 = await draftDb();
+    return await new Promise((resolve, reject)=>{
+      const tx = db0.transaction('media', mode);
+      const r = fn(tx.objectStore('media'));
+      tx.oncomplete = ()=>resolve(r && 'result' in r ? r.result : undefined);
+      tx.onerror = ()=>reject(tx.error);
+      tx.onabort = ()=>reject(tx.error);
+    });
+  }catch(e){ return undefined; }
+}
+const draftMediaKey = taskId => state.projectId+'|chat:'+taskId;
+let _draftMediaWarned = false;
+function saveChatMediaDraft(){
+  const taskId = state.drawerTaskId; if(!taskId || String(taskId).startsWith('post:')) return;
+  const keep = pendingImageFiles.filter(f=>f.size <= DRAFT_MEDIA_MAX);
+  if(keep.length < pendingImageFiles.length && !_draftMediaWarned){
+    _draftMediaWarned = true;
+    toast('Videos over 50 MB are not kept as a draft — attach them again if the page reloads');
+  }
+  if(!keep.length) draftIdb('readwrite', st=>st.delete(draftMediaKey(taskId)));
+  else draftIdb('readwrite', st=>st.put({ts:Date.now(), files:keep.map(f=>({name:f.name, type:f.type, blob:f}))}, draftMediaKey(taskId)));
+}
+async function restoreChatMediaDraft(taskId){
+  if(pendingImageFiles.length) return;
+  const rec = await draftIdb('readonly', st=>st.get(draftMediaKey(taskId)));
+  if(!rec || !rec.files || !rec.files.length) return;
+  if(state.drawerTaskId !== taskId || pendingImageFiles.length) return; // drawer changed / files added meanwhile
+  pendingImageFiles.push(...rec.files.map(f=>new File([f.blob], f.name, {type:f.type})));
+  renderChatImagePreviews();
+  toast('Draft restored — your attached files are back');
+}
+function draftClear(scope){
+  try{ localStorage.removeItem(draftLsKey(scope)); }catch(e){}
+  if(scope.startsWith('chat:')) draftIdb('readwrite', st=>st.delete(state.projectId+'|'+scope));
+}
+async function draftCleanup(){
+  const now = Date.now();
+  try{
+    for(let i=localStorage.length-1;i>=0;i--){
+      const k = localStorage.key(i); if(!k || !k.startsWith('fluxus.draft.')) continue;
+      let o=null; try{ o = JSON.parse(localStorage.getItem(k)); }catch(e){}
+      if(!o || !o.ts || now - o.ts > DRAFT_TTL_MS) localStorage.removeItem(k);
+    }
+  }catch(e){}
+  await draftIdb('readwrite', st=>{
+    const cur = st.openCursor();
+    cur.onsuccess = ()=>{ const c = cur.result; if(!c) return; if(!c.value || !c.value.ts || now - c.value.ts > DRAFT_TTL_MS) c.delete(); c.continue(); };
+    return null;
+  });
+}
+
 /* ============================= DRAWER (task detail + chat) ============================= */
 async function openDrawer(taskId, focusName){
   state.drawerTaskId = taskId;
@@ -8244,6 +8355,7 @@ function handleImagePick(e){
   if(!files.length) return;
   pendingImageFiles.push(...files);
   renderChatImagePreviews();
+  saveChatMediaDraft();
   e.target.value = ''; // clear so picking the same file again (after removing it) still fires onchange
 }
 /* Paste a screenshot / copied image straight into the task chat (Ctrl+V) or a Support comment box */
@@ -8288,6 +8400,7 @@ document.addEventListener('paste', (e)=>{
 function removePendingImageFile(idx){
   pendingImageFiles.splice(idx,1);
   renderChatImagePreviews();
+  saveChatMediaDraft();
 }
 function renderChatImagePreviews(){
   const wrap = document.getElementById('chat-preview-wrap');
@@ -8387,6 +8500,8 @@ async function renderChat(taskId){
   const msgs = await loadChat(taskId);
   if(!document.getElementById('chat-thread')) return; // drawer may have closed while awaiting
   wireMentionAutocomplete('chat-input');
+  draftRestoreInto('chat-input');
+  restoreChatMediaDraft(taskId);
 
   const banner = document.getElementById('chat-reply-banner');
   if(banner){
@@ -8634,6 +8749,7 @@ async function postMessage(taskId){
     }
 
     input.value = ''; pendingImageFiles = []; replyingTo = null;
+    draftClear('chat:'+taskId);
     document.getElementById('chat-preview-wrap').innerHTML = '';
     await renderChat(taskId);
   } finally {
@@ -8783,6 +8899,7 @@ async function enterApp(){
   state.driveFiles = null;
   state.driveMovePending = null;
   await loadAll();
+  draftCleanup();
   if(state.team.length > 0 && !state.currentUser && !isAdmin()){
     // an existing team exists here, but this signed-in account isn't on it — block entry
     showNotAMember();
