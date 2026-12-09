@@ -607,7 +607,12 @@
     display:flex;gap:9px;align-items:flex-start;}
   .notif-item:last-child{border-bottom:none;}
   .notif-item:hover{background:var(--surface3);}
-  .notif-item.unread{background:rgba(217,164,65,.08);}
+  .notif-item.unread{background:rgba(217,164,65,.22);box-shadow:inset 3px 0 0 var(--accent,#d9a441);}
+  .notif-item.unread:hover{background:rgba(217,164,65,.30);}
+  .notif-item.unread .notif-text{color:var(--ink);}
+  .notif-item.unread .notif-time{color:var(--ink-dim);}
+  .notif-item:not(.unread){opacity:.72;}
+  .notif-item:not(.unread):hover{opacity:1;}
   .notif-icon{flex:0 0 auto;width:20px;text-align:center;margin-top:1px;}
   .notif-text{flex:1;min-width:0;color:var(--ink-dim);line-height:1.4;}
   .notif-text b{color:var(--ink);}
@@ -755,7 +760,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-07 14:00</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-09 22:07</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
