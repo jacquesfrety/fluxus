@@ -770,7 +770,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-11 18:50</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-11 19:09</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -1319,6 +1319,7 @@ let state = {
   selectedTaskIds: [], // Tasks page bulk-select (tick to move task list / set category / set assignee / delete)
   milestones: [],       // key dates shown on the Timeline (e.g. "WIP Presentation") — no duration, no assignee, just a name + date
   groupTasksByList: lsGet('tasksGroupByList', true),
+  hideCompleted: lsGet('tasksHideCompleted', false),
   collapsedTaskGroups: lsGet('tasksCollapsedGroups', []),
   annotations: [],
   pinAddMode: false,
@@ -3479,6 +3480,7 @@ async function archiveTaskList(name, flag){
   await setTasksArchived(ids, flag);
   const d = document.getElementById('drawer'); if(d && d.classList.contains('open') && d.querySelector('.manage-list')) d.innerHTML = renderManageTaskListsContent();
 }
+function toggleHideCompleted(){ state.hideCompleted = !state.hideCompleted; lsSet('tasksHideCompleted', state.hideCompleted); render(); }
 function toggleShowArchived(){ state.showArchived = !state.showArchived; render(); }
 async function toggleMemberInactive(id){
   if(!isAdmin()){ toast('Only the Administrator can edit team profiles'); return; }
@@ -3493,6 +3495,7 @@ function filteredTasks(){
   const q = (state.filters.search||'').trim().toLowerCase();
   return state.tasks.filter(t=>
     (state.showArchived || !t.archived) &&
+    (!state.hideCompleted || t.status!=='Completed') &&
     (!state.filters.category.length || state.filters.category.includes(t.category)) &&
     (!state.filters.taskList.length || state.filters.taskList.includes(t.taskList)) &&
     (!state.filters.assignee.length || (t.assignees||[]).some(a=>state.filters.assignee.includes(a))) &&
@@ -3545,6 +3548,7 @@ function renderTasksView(){
       oninput="state.filters.search=this.value;render()" style="min-width:180px">
     <button class="btn btn-sm ${state.groupTasksByList?'btn-gold':'btn-ghost'}" onclick="toggleGroupTasksByList()">${state.groupTasksByList?'✓ ':''}Group by task list</button>
     ${state.groupTasksByList?`<button class="btn btn-sm btn-ghost" onclick="setAllTaskGroupsCollapsed(false)" title="Open every task list">▾ Expand all</button><button class="btn btn-sm btn-ghost" onclick="setAllTaskGroupsCollapsed(true)" title="Close every task list">▸ Collapse all</button>`:''}
+    <button class="btn btn-sm ${state.hideCompleted?'btn-gold':'btn-ghost'}" onclick="toggleHideCompleted()" title="Hide the tasks whose status is Completed">${state.hideCompleted?'✓ ':''}Hide completed${state.hideCompleted?' ('+state.tasks.filter(t=>t.status==='Completed'&&(state.showArchived||!t.archived)).length+')':''}</button>
     <span class="mob-only">${msBtn('tasks','category','All categories')}</span>
     <span class="mob-only">${msBtn('tasks','taskList','All task lists')}</span>
     <span class="mob-only">${msBtn('tasks','assignee','All assignees')}</span>
