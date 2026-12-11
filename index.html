@@ -222,6 +222,15 @@
     color:var(--ink-faint);font-weight:600;padding:8px 10px;border-bottom:1px solid var(--line);}
   .ttable th.sortable{cursor:pointer;user-select:none;}
   .ttable th.sortable:hover{color:var(--ink);}
+  .ttable th.thf .th-caret{margin-left:5px;font-size:10px;opacity:.7;}
+  .ttable th.thf.active{color:var(--gold);}
+  .ttable th.thf.active .th-caret{opacity:1;}
+  .ms-sec{padding:4px 6px 2px;font-size:10.5px;text-transform:uppercase;letter-spacing:.4px;color:var(--ink-faint);}
+  .ms-act{display:block;padding:6px 8px;border-radius:6px;font-size:13px;cursor:pointer;color:var(--ink);text-transform:none;letter-spacing:0;font-weight:400;}
+  .ms-act:hover{background:var(--surface2);}
+  .ms-act.on{color:var(--gold);font-weight:600;}
+  .ms-sep{height:1px;background:var(--line);margin:5px 0;}
+  .mob-only{display:none;}
   .ttable td{padding:9px 10px;border-bottom:1px solid var(--line);vertical-align:middle;font-size:13px;}
   .ttable tr.taskrow:hover td{background:var(--surface2);}
   .taskname{font-weight:500;cursor:pointer;}
@@ -687,6 +696,7 @@
   .menu-btn,#mobile-tabs,#sidebar-backdrop,.switch-proj-mobile{display:none;}
   @media (max-width:820px){
     .desk-only{display:none !important;}
+    .mob-only{display:contents;}
     .tl-sticky-sliders{bottom:-28px;}
     .switch-proj-mobile{display:block;width:calc(100% - 4px);margin:4px 2px 0;padding:11px 12px;border-radius:8px;
       background:var(--surface2);border:1px solid var(--line);color:var(--gold);font-size:14px;font-weight:600;text-align:center;}
@@ -760,7 +770,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-09 22:07</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-11 18:50</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -3384,7 +3394,44 @@ function msOpen(ev, scope, key){
   p.style.top = top+'px';
   p.style.left = Math.min(r.left, window.innerWidth - p.offsetWidth - 8)+'px';
 }
+const TH_SORT_LABELS = {status:['Workflow order ▲','Reverse order ▼']};
+function thFillPanel(key){
+  const p = document.getElementById('ms-panel'); if(!p) return;
+  const sel = state.filters[key] || [];
+  const lab = TH_SORT_LABELS[key] || ['Sort A → Z ▲','Sort Z → A ▼'];
+  const on = d => state.sort.key===key && state.sort.dir===d ? 'on' : '';
+  p.innerHTML = `<div class="ms-sec">Sort</div>
+    <a class="ms-act ${on('asc')}" onclick="thSet('${key}','asc')">${lab[0]}</a>
+    <a class="ms-act ${on('desc')}" onclick="thSet('${key}','desc')">${lab[1]}</a>
+    ${state.sort.key===key?`<a class="ms-act" onclick="thSet(null)">✕ Clear sort</a>`:''}
+    <div class="ms-sep"></div>
+    <div class="ms-head"><span class="ms-sec" style="padding:0">Filter</span><a onclick="msClear('tasks','${key}')">Clear</a></div>` +
+    MS_OPTS[key]().map(o=>`<label class="ms-opt"><input type="checkbox" ${sel.includes(o)?'checked':''} onchange="msToggle('tasks','${key}',this.dataset.v,this.checked)" data-v="${esc(o)}"><span>${esc(o)}</span></label>`).join('');
+}
+function thSet(key, dir){
+  if(key===null){ state.sort.key = null; state.sort.dir = 'asc'; }
+  else { state.sort.key = key; state.sort.dir = dir; }
+  msClose(); render();
+}
+function thMenuOpen(ev, key){
+  ev.stopPropagation();
+  const id = 'th:'+key;
+  if(msOpenKey===id){ msClose(); return; }
+  msOpenKey = id;
+  let p = document.getElementById('ms-panel');
+  if(!p){ p = document.createElement('div'); p.id = 'ms-panel'; p.className = 'ms-panel'; p.onclick = e=>e.stopPropagation(); document.body.appendChild(p); }
+  thFillPanel(key);
+  const r = ev.currentTarget.getBoundingClientRect();
+  p.style.display = 'block';
+  p.style.minWidth = Math.max(190, r.width)+'px';
+  const ph = p.offsetHeight;
+  let top = r.bottom + 2;
+  if(top + ph > window.innerHeight - 8) top = Math.max(8, window.innerHeight - 8 - ph);
+  p.style.top = top+'px';
+  p.style.left = Math.max(8, Math.min(r.left, window.innerWidth - p.offsetWidth - 8))+'px';
+}
 function msFillPanel(scope, key){
+  if(msOpenKey && msOpenKey.startsWith('th:')) return thFillPanel(key);
   const p = document.getElementById('ms-panel'); if(!p) return;
   const sel = MS_SCOPES[scope]()[key] || [];
   const opts = MS_OPTS[key]();
@@ -3498,14 +3545,14 @@ function renderTasksView(){
       oninput="state.filters.search=this.value;render()" style="min-width:180px">
     <button class="btn btn-sm ${state.groupTasksByList?'btn-gold':'btn-ghost'}" onclick="toggleGroupTasksByList()">${state.groupTasksByList?'✓ ':''}Group by task list</button>
     ${state.groupTasksByList?`<button class="btn btn-sm btn-ghost" onclick="setAllTaskGroupsCollapsed(false)" title="Open every task list">▾ Expand all</button><button class="btn btn-sm btn-ghost" onclick="setAllTaskGroupsCollapsed(true)" title="Close every task list">▸ Collapse all</button>`:''}
-    ${msBtn('tasks','category','All categories')}
-    ${msBtn('tasks','taskList','All task lists')}
-    ${msBtn('tasks','assignee','All assignees')}
+    <span class="mob-only">${msBtn('tasks','category','All categories')}</span>
+    <span class="mob-only">${msBtn('tasks','taskList','All task lists')}</span>
+    <span class="mob-only">${msBtn('tasks','assignee','All assignees')}</span>
     ${state.shots.length?`<select onchange="state.filters.shot=this.value;render()">
       <option value="">All shots</option>
       ${state.shots.map(sh=>`<option value="${sh.id}" ${state.filters.shot===sh.id?'selected':''}>${esc(shotLabel(sh))}</option>`).join('')}
     </select>`:''}
-    ${msBtn('tasks','status','All statuses')}
+    <span class="mob-only">${msBtn('tasks','status','All statuses')}</span>
     ${(state.filters.search||state.filters.category.length||state.filters.taskList.length||state.filters.assignee.length||state.filters.status.length||state.filters.shot)?`<button class="btn btn-ghost btn-sm" onclick="resetTaskFilters()">✕ Reset filters</button>`:''}
     ${(state.tasks.some(t=>t.archived)||state.showArchived)?`<button class="btn btn-sm ${state.showArchived?'btn-gold':'btn-ghost'}" onclick="toggleShowArchived()" title="Archived tasks are hidden everywhere else">${state.showArchived?'✓ ':''}Show archived (${state.tasks.filter(t=>t.archived).length})</button>`:''}
     <button class="btn btn-ghost btn-sm desk-only" onclick="openManageCategories()">Manage categories</button>
@@ -3573,10 +3620,10 @@ function renderTasksView(){
   const thead = `<thead><tr>
     <th style="width:28px"><input type="checkbox" ${allVisibleSelected?'checked':''} onchange="toggleSelectAllTasks(this.checked)" title="Select all"></th>
     <th class="sortable" onclick="setSort('name')">Task${sortArrow('name')}</th>
-    <th class="sortable" onclick="setSort('category')">Category${sortArrow('category')}</th>
-    <th class="sortable" onclick="setSort('taskList')">Task list${sortArrow('taskList')}</th>
-    <th class="sortable" onclick="setSort('assignee')">Assignee${sortArrow('assignee')}</th>
-    <th class="sortable" onclick="setSort('status')">Status${sortArrow('status')}</th>
+    <th class="sortable thf ${state.filters.category.length?'active':''}" onclick="thMenuOpen(event,'category')" title="Sort or filter">Category${sortArrow('category')}<span class="th-caret">${state.filters.category.length?'● '+state.filters.category.length+' ':''}▾</span></th>
+    <th class="sortable thf ${state.filters.taskList.length?'active':''}" onclick="thMenuOpen(event,'taskList')" title="Sort or filter">Task list${sortArrow('taskList')}<span class="th-caret">${state.filters.taskList.length?'● '+state.filters.taskList.length+' ':''}▾</span></th>
+    <th class="sortable thf ${state.filters.assignee.length?'active':''}" onclick="thMenuOpen(event,'assignee')" title="Sort or filter">Assignee${sortArrow('assignee')}<span class="th-caret">${state.filters.assignee.length?'● '+state.filters.assignee.length+' ':''}▾</span></th>
+    <th class="sortable thf ${state.filters.status.length?'active':''}" onclick="thMenuOpen(event,'status')" title="Sort or filter">Status${sortArrow('status')}<span class="th-caret">${state.filters.status.length?'● '+state.filters.status.length+' ':''}▾</span></th>
     <th class="sortable" onclick="setSort('priority')">Priority${sortArrow('priority')}</th>
     <th class="sortable" onclick="setSort('due')">Due${sortArrow('due')}</th>
     <th class="sortable" onclick="setSort('pct')">Progress${sortArrow('pct')}</th>
