@@ -770,7 +770,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-11 19:09</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-15 18:51</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -1337,7 +1337,13 @@ function uid(prefix){ return prefix + Math.random().toString(36).slice(2,7); }
 function nextTaskId(){
   // always mint a brand-new number — never reuse one from a deleted task, so a recycled ID can
   // never inherit another task's old chat history, images, or links
-  state.taskIdSeq++;
+  // The saved counter alone is NOT enough: the 20 s background refresh replaces state.tasks with tasks
+  // created by teammates but never advanced this tab's counter, so a tab left open a while could mint an
+  // ID that already belongs to someone else's task (e.g. a new "New task" silently overwrote Beth's
+  // "Name Stamp" with the same ID). So always start from the highest ID actually present in this tab.
+  let maxUsed = state.taskIdSeq || 0;
+  (state.tasks||[]).forEach(t=>{ const m = /^T(\d+)$/.exec(t.id||''); if(m) maxUsed = Math.max(maxUsed, parseInt(m[1],10)); });
+  state.taskIdSeq = maxUsed + 1;
   return "T"+String(state.taskIdSeq).padStart(2,"0");
 }
 function toast(msg, ms){
@@ -2764,6 +2770,10 @@ async function openNotification(id){
     toast(`Open "${n.taskName}" in the team drive to see the comment`);
   } else {
     setView('tasks');
+    if(!state.tasks.some(t=>t.id===n.taskId)){
+      toast(`“${n.taskName||n.taskId}” no longer exists — the task was deleted or replaced`, 5000);
+      return;
+    }
     openDrawer(n.taskId);
   }
 }
@@ -8012,6 +8022,7 @@ async function draftCleanup(){
 
 /* ============================= DRAWER (task detail + chat) ============================= */
 async function openDrawer(taskId, focusName){
+  if(!state.tasks.some(t=>t.id===taskId)){ toast('This task no longer exists — it was deleted or replaced', 4500); return; }
   state.drawerTaskId = taskId;
   replyingTo = null; editingMsgId = null; mentionPickerOpen = false; pendingImageFiles = [];
   // loadChat() caches per task for the rest of the session to avoid re-fetching on every re-render
