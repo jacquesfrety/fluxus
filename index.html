@@ -770,7 +770,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-15 18:51</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-15 18:59</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -1362,6 +1362,7 @@ function confirmDialog(message, opts){
   const okBtn = document.getElementById('confirm-modal-ok');
   okBtn.textContent = opts.confirmLabel || 'Delete';
   okBtn.className = 'btn ' + (opts.danger===false ? 'btn-gold' : 'btn-danger');
+  document.getElementById('confirm-modal-cancel').style.display = opts.hideCancel ? 'none' : '';
   overlay.style.display = 'flex';
   return new Promise(resolve=>{
     const cancelBtn = document.getElementById('confirm-modal-cancel');
@@ -1382,6 +1383,9 @@ function confirmDialog(message, opts){
     document.addEventListener('keydown', onKeydown);
   });
 }
+
+// centred pop-up with a single OK button (a toast at the bottom of the window is too easy to miss)
+function noticeDialog(message){ return confirmDialog(message, {hideCancel:true, confirmLabel:'OK', danger:false}); }
 
 /* ============================= storage ============================= */
 function ensureCategoryShape(arr){
@@ -2771,7 +2775,7 @@ async function openNotification(id){
   } else {
     setView('tasks');
     if(!state.tasks.some(t=>t.id===n.taskId)){
-      toast(`“${n.taskName||n.taskId}” no longer exists — the task was deleted or replaced`, 5000);
+      noticeDialog(`The task “${n.taskName||n.taskId}” no longer exists — it was deleted or replaced by another task.`);
       return;
     }
     openDrawer(n.taskId);
@@ -8022,7 +8026,7 @@ async function draftCleanup(){
 
 /* ============================= DRAWER (task detail + chat) ============================= */
 async function openDrawer(taskId, focusName){
-  if(!state.tasks.some(t=>t.id===taskId)){ toast('This task no longer exists — it was deleted or replaced', 4500); return; }
+  if(!state.tasks.some(t=>t.id===taskId)){ noticeDialog('This task no longer exists — it was deleted or replaced by another task.'); return; }
   state.drawerTaskId = taskId;
   replyingTo = null; editingMsgId = null; mentionPickerOpen = false; pendingImageFiles = [];
   // loadChat() caches per task for the rest of the session to avoid re-fetching on every re-render
