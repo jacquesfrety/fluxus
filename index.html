@@ -770,7 +770,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-16 10:14</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-16 17:28</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -1460,7 +1460,13 @@ async function fsSet(key, value){
   if(key!=='notifications' && isReadOnlyUser()){ roBlocked(); return; }
   if(!db || !state.projectId){ toast('Not connected — nothing was saved'); return; }
   try{
-    await db.collection('projects').doc(state.projectId).collection('store').doc(key).set({value: JSON.stringify(value)});
+    const json = JSON.stringify(value);
+    // Firestore refuses a record over 1 MiB; say so clearly instead of a bare "Save failed"
+    if(json.length > 1000000){
+      failNotice(`Not saved: the data for “${key}” is too big for the database (limit about 1 MB). Remove or shrink large pictures and try again.`);
+      return;
+    }
+    await db.collection('projects').doc(state.projectId).collection('store').doc(key).set({value: json});
   }catch(e){ console.error(e); failNotice('Save failed'); }
 }
 async function loadAll(){
@@ -4296,13 +4302,30 @@ async function convertHeicBlob(blob){
     return Array.isArray(converted) ? converted[0] : converted;
   }
 }
+// Asset pictures are stored inside the project's single 'assets' record (Firestore limit ≈ 1 MB for the whole
+// record), so the picture is always shrunk first. Before this, the original file was stored as is: a 2.8 MB PNG
+// made the save fail ("Save failed") while a small JPG happened to fit.
 function readImageFileAsDataURL(file, preview){
-  const reader = new FileReader();
-  reader.onload = ()=>{
-    pendingAssetImage = reader.result;
-    if(preview) preview.innerHTML = `<img src="${reader.result}" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">`;
+  const MAX_SIDE = 400;
+  const url = URL.createObjectURL(file);
+  const img = new Image();
+  img.onload = ()=>{
+    const sc = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
+    const c = document.createElement('canvas');
+    c.width = Math.max(1, Math.round(img.width*sc)); c.height = Math.max(1, Math.round(img.height*sc));
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = '#2B2F38'; ctx.fillRect(0,0,c.width,c.height); // transparent PNG areas become dark grey instead of black
+    ctx.drawImage(img,0,0,c.width,c.height);
+    URL.revokeObjectURL(url);
+    pendingAssetImage = c.toDataURL('image/jpeg', 0.8);
+    if(preview) preview.innerHTML = `<img src="${pendingAssetImage}" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">`;
   };
-  reader.readAsDataURL(file);
+  img.onerror = ()=>{
+    URL.revokeObjectURL(url);
+    if(preview) preview.innerHTML = '<div class="faint" style="font-size:12px;color:var(--red)">Could not read this image — try a PNG or JPG.</div>';
+    failNotice('Could not read this image — try a PNG or JPG.');
+  };
+  img.src = url;
 }
 async function handleAssetImagePick(evt){
   const file = evt.target.files[0];
