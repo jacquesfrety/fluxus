@@ -770,7 +770,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-16 17:28</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-16 18:14</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -1298,6 +1298,7 @@ async function driveApiTrash(fileId){
 
 /* ============================= state ============================= */
 let state = {
+  assetImages: {},   // asset id -> picture (data URL), loaded on demand from 'assetimg_<id>' records
   projectId: null,
   team: [],
   project: {title:"Untitled Project", icon:"", type:"Students", period:"", notes:"", nonWorkingDays:[], driveUrl:""},
@@ -1457,17 +1458,19 @@ function roBlocked(){
   }, 500);
 }
 async function fsSet(key, value){
-  if(key!=='notifications' && isReadOnlyUser()){ roBlocked(); return; }
-  if(!db || !state.projectId){ toast('Not connected — nothing was saved'); return; }
+  if(key!=='notifications' && isReadOnlyUser()){ roBlocked(); return false; }
+  if(!db || !state.projectId){ toast('Not connected — nothing was saved'); return false; }
   try{
     const json = JSON.stringify(value);
-    // Firestore refuses a record over 1 MiB; say so clearly instead of a bare "Save failed"
-    if(json.length > 1000000){
+    // Firestore refuses a record over 1 MiB (1,048,576 bytes); say so clearly instead of a bare "Save failed"
+    const bytes = json.length < 500000 ? json.length : new TextEncoder().encode(json).length;
+    if(bytes > 1040000){
       failNotice(`Not saved: the data for “${key}” is too big for the database (limit about 1 MB). Remove or shrink large pictures and try again.`);
-      return;
+      return false;
     }
     await db.collection('projects').doc(state.projectId).collection('store').doc(key).set({value: json});
-  }catch(e){ console.error(e); failNotice('Save failed'); }
+    return true;
+  }catch(e){ console.error(e); failNotice('Save failed'); return false; }
 }
 async function loadAll(){
   try{
@@ -1501,6 +1504,7 @@ async function loadAll(){
     annBase = JSON.parse(JSON.stringify(state.annotations)); drBase = JSON.parse(JSON.stringify(state.drawings));
     COLL_KEYS.forEach(k=>{ collBase[k] = []; });
     state.assets = assets || [];
+    state.assetImages = {};
     state.levels = levels || [];
     state.sequences = sequences || [];
     state.shots = shots || [];
@@ -4067,7 +4071,9 @@ function setAssetsViewMode(mode){
 }
 function assetThumb(a, size){
   size = size || 40;
-  if(a.image) return `<img src="${esc(a.image)}" style="width:${size}px;height:${size}px;object-fit:cover;border-radius:6px;border:1px solid var(--line)">`;
+  const imgSrc = assetImgSrc(a);
+  if(imgSrc) return `<img src="${esc(imgSrc)}" style="width:${size}px;height:${size}px;object-fit:cover;border-radius:6px;border:1px solid var(--line)">`;
+  if(a.hasImg) ensureAssetImages();
   const color = ASSET_CATEGORY_COLOR[a.category] || '#6B7280';
   return `<div style="width:${size}px;height:${size}px;border-radius:6px;background:${color}29;border:1px solid ${color}66;display:flex;align-items:center;justify-content:center;color:${color};font-size:${Math.round(size*0.45)}px">▢</div>`;
 }
@@ -4302,30 +4308,73 @@ async function convertHeicBlob(blob){
     return Array.isArray(converted) ? converted[0] : converted;
   }
 }
-// Asset pictures are stored inside the project's single 'assets' record (Firestore limit ≈ 1 MB for the whole
-// record), so the picture is always shrunk first. Before this, the original file was stored as is: a 2.8 MB PNG
-// made the save fail ("Save failed") while a small JPG happened to fit.
+// Asset pictures live in their OWN records (key 'assetimg_<assetId>'), not inside the 'assets' record: Firestore
+// refuses any record over ~1 MB, and when every picture sat inside 'assets' that record filled up after a few
+// dozen assets ("Not saved: the data for 'assets' is too big"). They are also shrunk first (max 256 px).
+const ASSET_IMG_MAX_SIDE = 256;
+function imageUrlToSmallDataUrl(srcUrl, maxSide){
+  return new Promise((resolve,reject)=>{
+    const img = new Image();
+    img.onload = ()=>{
+      const sc = Math.min(1, maxSide / Math.max(img.width, img.height));
+      const c = document.createElement('canvas');
+      c.width = Math.max(1, Math.round(img.width*sc)); c.height = Math.max(1, Math.round(img.height*sc));
+      const ctx = c.getContext('2d');
+      ctx.fillStyle = '#2B2F38'; ctx.fillRect(0,0,c.width,c.height); // transparent PNG areas become dark grey instead of black
+      ctx.drawImage(img,0,0,c.width,c.height);
+      resolve(c.toDataURL('image/jpeg', 0.78));
+    };
+    img.onerror = ()=>reject(new Error('could not read image'));
+    img.src = srcUrl;
+  });
+}
 function readImageFileAsDataURL(file, preview){
-  const MAX_SIDE = 400;
   const url = URL.createObjectURL(file);
-  const img = new Image();
-  img.onload = ()=>{
-    const sc = Math.min(1, MAX_SIDE / Math.max(img.width, img.height));
-    const c = document.createElement('canvas');
-    c.width = Math.max(1, Math.round(img.width*sc)); c.height = Math.max(1, Math.round(img.height*sc));
-    const ctx = c.getContext('2d');
-    ctx.fillStyle = '#2B2F38'; ctx.fillRect(0,0,c.width,c.height); // transparent PNG areas become dark grey instead of black
-    ctx.drawImage(img,0,0,c.width,c.height);
+  imageUrlToSmallDataUrl(url, ASSET_IMG_MAX_SIDE).then(data=>{
     URL.revokeObjectURL(url);
-    pendingAssetImage = c.toDataURL('image/jpeg', 0.8);
-    if(preview) preview.innerHTML = `<img src="${pendingAssetImage}" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">`;
-  };
-  img.onerror = ()=>{
+    pendingAssetImage = data;
+    if(preview) preview.innerHTML = `<img src="${data}" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">`;
+  }).catch(()=>{
     URL.revokeObjectURL(url);
     if(preview) preview.innerHTML = '<div class="faint" style="font-size:12px;color:var(--red)">Could not read this image — try a PNG or JPG.</div>';
     failNotice('Could not read this image — try a PNG or JPG.');
-  };
-  img.src = url;
+  });
+}
+// picture of an asset: legacy inline (a.image) or the separate record (loaded on demand, like shot previews)
+function assetImgSrc(a){ return (a && (a.image || state.assetImages[a.id])) || ''; }
+let assetImgLoading = false;
+async function ensureAssetImages(){
+  if(assetImgLoading || !db) return;
+  const missing = state.assets.filter(a=>a.hasImg && !a.image && state.assetImages[a.id]===undefined).map(a=>a.id);
+  if(!missing.length) return;
+  assetImgLoading = true;
+  try{
+    for(let i=0;i<missing.length;i+=8){
+      await Promise.all(missing.slice(i,i+8).map(async id=>{ const v = await fsGet('assetimg_'+id); state.assetImages[id] = (typeof v==='string') ? v : ''; }));
+    }
+  }catch(e){ console.error(e); }
+  assetImgLoading = false;
+  if(state.view==='assets' || state.view==='levels') render();
+}
+// one-time move of pictures still stored inside the 'assets' record into their own records (runs at start-up
+// for any member who can write; safe to repeat). Old pictures are also shrunk if they are large.
+let assetImgMigrating = false;
+async function migrateAssetImages(){
+  if(assetImgMigrating || isReadOnlyUser()) return;
+  const legacy = state.assets.filter(a=>a.image && !a.hasImg);
+  if(!legacy.length) return;
+  assetImgMigrating = true;
+  try{
+    for(const a of legacy){
+      let data = a.image;
+      if(data.length > 30000){ try{ data = await imageUrlToSmallDataUrl(data, ASSET_IMG_MAX_SIDE); }catch(e){} }
+      if(!(await fsSet('assetimg_'+a.id, data))) return;   // stop here, try again next time
+      state.assetImages[a.id] = data; a.hasImg = true; a.image = '';
+    }
+    await saveAssets();
+    if(state.view==='assets' || state.view==='levels') render();
+  }catch(e){ console.error('asset image migration', e); }
+  finally{ assetImgMigrating = false; }
 }
 async function handleAssetImagePick(evt){
   const file = evt.target.files[0];
@@ -4394,9 +4443,9 @@ function renderAssetDrawerContent(id){
       </div>
       <div class="field"><label>Image <span class="faint" style="text-transform:none;font-weight:400">(optional)</span></label>
         <div class="row" style="gap:10px;align-items:center">
-          <div id="asset-image-preview">${a?.image?`<img src="${esc(a.image)}" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">`:'<div class="faint" style="font-size:12px">No image</div>'}</div>
+          <div id="asset-image-preview">${assetImgSrc(a)?`<img src="${esc(assetImgSrc(a))}" style="width:64px;height:64px;object-fit:cover;border-radius:8px;border:1px solid var(--line)">`:(a?.hasImg?'<div class="faint" style="font-size:12px">Loading picture…</div>':'<div class="faint" style="font-size:12px">No image</div>')}</div>
           <input type="file" accept="image/*,.heic,.heif" id="asset-image-file" onchange="handleAssetImagePick(event)">
-          ${a?.image?`<button type="button" class="btn btn-sm btn-ghost" onclick="clearAssetImage()">Remove</button>`:''}
+          ${(assetImgSrc(a)||a?.hasImg)?`<button type="button" class="btn btn-sm btn-ghost" onclick="clearAssetImage()">Remove</button>`:''}
         </div>
       </div>
       <div class="field"><label>Notes</label><textarea id="asset-notes" rows="3" placeholder="Optional">${esc(a?.notes||'')}</textarea></div>
@@ -4464,14 +4513,20 @@ async function saveAssetForm(editingId){
     textureMaps,
     notes: document.getElementById('asset-notes').value.trim()
   };
-  if(pendingAssetImage !== undefined) fields.image = pendingAssetImage || '';
+  const imgChange = pendingAssetImage;   // undefined = unchanged, null/'' = removed, dataURL = new picture
   const checkedLevelIds = [...document.querySelectorAll('#drawer input[data-level-id]:checked')].map(el=>el.dataset.levelId);
-  let assetId = editingId;
+  let assetId = editingId || uid('as');
+  if(imgChange !== undefined){
+    const val = imgChange || '';
+    if(await fsSet('assetimg_'+assetId, val)){      // the picture is its own record
+      state.assetImages[assetId] = val;
+      fields.hasImg = !!val; fields.image = '';
+    }
+  }
   if(editingId){
     const a = state.assets.find(x=>x.id===editingId);
     if(a) Object.assign(a, fields);
   } else {
-    assetId = uid('as');
     state.assets.push(Object.assign({id: assetId}, fields));
   }
   await saveAssets();
@@ -4505,6 +4560,7 @@ async function deleteAsset(id){
   if(!(await confirmDialog('Delete this asset? It will be removed from any level using it.'))) return;
   state.assets = state.assets.filter(a=>a.id!==id);
   await saveAssets();
+  if(state.assetImages[id]) { fsSet('assetimg_'+id, ''); delete state.assetImages[id]; }
   state.levels.forEach(l=>{ if(l.assetUsage) l.assetUsage = l.assetUsage.filter(u=>u.assetId!==id); });
   await saveLevels();
   if(state.tasks.some(t=>(t.assetIds||[]).includes(id))){ state.tasks.forEach(t=>{ if((t.assetIds||[]).includes(id)) t.assetIds = t.assetIds.filter(x=>x!==id); }); await saveTasks(); }
@@ -9047,6 +9103,7 @@ async function enterApp(){
     state.driveCurrentFolderId = state.driveBreadcrumb[state.driveBreadcrumb.length-1].id;
   }
   render();
+  migrateAssetImages();   // move any old inline asset pictures into their own records (shrinks the 'assets' record)
   if(state.driveSignedIn && state.driveCurrentFolderId){
     loadDriveFolder(state.driveCurrentFolderId);
   }
