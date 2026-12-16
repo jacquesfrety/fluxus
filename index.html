@@ -770,7 +770,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-15 19:44</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-16 10:14</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -981,6 +981,10 @@ function clearDriveTokenSession(){
   try{ sessionStorage.removeItem(DRIVE_TOKEN_SESSION_KEY); }catch(e){}
 }
 let driveAutoAttemptInProgress = false;
+let driveAttemptStartedAt = 0;
+const driveBannerGraceUntil = Date.now() + 10000; // don't flash the banner while the app is still connecting at start-up
+setTimeout(()=>{ try{ renderDriveBanner(); }catch(e){} }, 10500);
+function driveTokenValid(){ return !!(driveAccessToken && driveTokenExpiresAt && Date.now() < driveTokenExpiresAt - 5000); }
 function initDriveAuth(){
   if(driveTokenClient || typeof google === 'undefined' || !google.accounts) return;
   driveTokenClient = google.accounts.oauth2.initTokenClient({
@@ -1023,7 +1027,13 @@ function driveAuthFailed(){
 }
 function renderDriveBanner(){
   const el = document.getElementById('drive-banner'); if(!el) return;
-  const need = authUser && state.project && driveFolderId(state.project.driveUrl) && !state.driveSignedIn && state.driveNeedsReconnect;
+  // Show the banner whenever this project uses Drive and we have no valid Drive token — not only after a
+  // refresh "failed" loudly: a silent refresh that is blocked or never answers used to leave no banner at
+  // all while photos quietly stopped loading.
+  const connected = state.driveSignedIn && driveTokenValid();
+  const attempting = driveAutoAttemptInProgress && (Date.now() - driveAttemptStartedAt < 15000) && !state.driveNeedsReconnect;
+  const starting = Date.now() < driveBannerGraceUntil && !state.driveNeedsReconnect;
+  const need = authUser && state.project && driveFolderId(state.project.driveUrl) && !connected && !attempting && !starting;
   el.innerHTML = need ? `<div class="drive-banner"><span>🔌 Google Drive is disconnected — photos, videos and files can't load.</span><button class="btn btn-sm btn-gold" onclick="reconnectDrive()">Reconnect</button></div>` : '';
 }
 function reconnectDrive(){
@@ -1035,10 +1045,18 @@ function reconnectDrive(){
   driveTokenClient.requestAccessToken(opts);
 }
 function driveKeepAliveCheck(){
+  // watchdog 1: a silent attempt that never calls back would block every later attempt and hide the banner
+  if(driveAutoAttemptInProgress && Date.now() - driveAttemptStartedAt > 20000){ driveAutoAttemptInProgress = false; state.driveNeedsReconnect = true; }
+  // watchdog 2: token expired without a successful refresh — stop pretending we are connected
+  if(state.driveSignedIn && driveTokenExpiresAt && Date.now() >= driveTokenExpiresAt){
+    state.driveSignedIn = false; driveAccessToken = null; clearDriveTokenSession(); state.driveNeedsReconnect = true;
+    if(state.view==='gallery' || state.view==='documents') render();
+  }
+  renderDriveBanner();
   if(!authUser || !driveTokenClient || !driveTokenExpiresAt) return;
   const left = driveTokenExpiresAt - Date.now();
   if(left > 3*60*1000 || driveAutoAttemptInProgress || state.driveNeedsReconnect) return; // after a failed silent refresh, wait for the person to click Reconnect
-  driveAutoAttemptInProgress = true;
+  driveAutoAttemptInProgress = true; driveAttemptStartedAt = Date.now();
   try{ driveTokenClient.requestAccessToken({ prompt:'', hint: authUser.email }); }
   catch(e){ driveAutoAttemptInProgress = false; driveAuthFailed(); }
 }
@@ -1063,7 +1081,7 @@ function attemptAutoDriveConnect(){
   if(!authUser || !authUser.email || state.driveSignedIn) return;
   initDriveAuth();
   if(!driveTokenClient) return;
-  driveAutoAttemptInProgress = true;
+  driveAutoAttemptInProgress = true; driveAttemptStartedAt = Date.now();
   try{ driveTokenClient.requestAccessToken({ prompt: '', hint: authUser.email }); }
   catch(e){ driveAutoAttemptInProgress = false; }
 }
