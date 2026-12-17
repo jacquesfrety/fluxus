@@ -770,7 +770,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-16 18:14</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-18 07:49</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -1457,7 +1457,7 @@ function roBlocked(){
     roReverting = false;
   }, 500);
 }
-async function fsSet(key, value){
+async function fsSet(key, value, quiet){
   if(key!=='notifications' && isReadOnlyUser()){ roBlocked(); return false; }
   if(!db || !state.projectId){ toast('Not connected — nothing was saved'); return false; }
   try{
@@ -1465,12 +1465,13 @@ async function fsSet(key, value){
     // Firestore refuses a record over 1 MiB (1,048,576 bytes); say so clearly instead of a bare "Save failed"
     const bytes = json.length < 500000 ? json.length : new TextEncoder().encode(json).length;
     if(bytes > 1040000){
+      if(quiet){ console.error('record too big', key, bytes); return false; }
       failNotice(`Not saved: the data for “${key}” is too big for the database (limit about 1 MB). Remove or shrink large pictures and try again.`);
       return false;
     }
     await db.collection('projects').doc(state.projectId).collection('store').doc(key).set({value: json});
     return true;
-  }catch(e){ console.error(e); failNotice('Save failed'); return false; }
+  }catch(e){ console.error(e); if(!quiet) failNotice('Save failed'); return false; }
 }
 async function loadAll(){
   try{
@@ -1970,16 +1971,57 @@ function maybeBackupTasks(){
   const shouldSnapshot = !last || (countChanged && sinceLast>TASK_BACKUP_MIN_GAP_MS) || sinceLast>6*60*60*1000;
   if(!shouldSnapshot) return;
   const snapshot = { ts: Date.now(), by: state.currentUser||'', count: state.tasks.length, tasks: JSON.parse(JSON.stringify(state.tasks)) };
-  let next = [...state.taskBackups, snapshot];
-  const cutoff = Date.now() - TASK_BACKUP_RETENTION_MS;
-  next = next.filter((b,i)=> b.ts>=cutoff || i===next.length-1); // prune anything past 30 days, but always keep at least the newest
-  if(next.length>TASK_BACKUP_HARD_CAP) next = next.slice(-TASK_BACKUP_HARD_CAP);
-  state.taskBackups = next;
-  fsSet('taskBackups', state.taskBackups).catch(e=>console.error('backup save failed', e));
+  storeTaskBackup(snapshot).catch(e=>console.error('task backup failed', e));
+}
+/* Each snapshot of the task list is now its OWN record ('taskbk_<ts>'); the 'taskBackups' record only holds a
+   small index [{ts, by, count, ref:true}]. Before, all snapshots (30 days of full copies of every task) sat in one
+   record, which outgrew Firestore's ~1 MB limit — new backups silently stopped being saved, and any task change
+   that triggered one showed "Not saved: the data for taskBackups is too big". Old inline snapshots are moved
+   out the first time this runs. */
+let taskBackupBusy = false;
+async function deleteStoreDoc(key){
+  try{ await db.collection('projects').doc(state.projectId).collection('store').doc(key).delete(); }catch(e){ console.error(e); }
+}
+async function storeTaskBackup(snapshot){
+  if(taskBackupBusy || !db || !state.projectId) return;
+  taskBackupBusy = true;
+  try{
+    if(!(await fsSet('taskbk_'+snapshot.ts, snapshot.tasks, true))) return;   // quiet: this is a background safety net
+    // start from the server's index too, so a snapshot another tab just added isn't dropped
+    let server = null; try{ server = await fsGet('taskBackups'); }catch(e){}
+    const byTs = new Map();
+    [...(Array.isArray(server)?server:[]), ...state.taskBackups].forEach(b=>{ const old = byTs.get(b.ts); if(!old || (b.ref && !old.ref)) byTs.set(b.ts, b); });
+    byTs.set(snapshot.ts, {ts:snapshot.ts, by:snapshot.by, count:snapshot.count, ref:true});
+    let next = [...byTs.values()].sort((x,y)=>x.ts-y.ts);
+    // move old inline snapshots into their own records
+    for(const b of next){
+      if(b.tasks && !b.ref){
+        if(await fsSet('taskbk_'+b.ts, b.tasks, true)){ b.ref = true; delete b.tasks; }
+      }
+    }
+    const cutoff = Date.now() - TASK_BACKUP_RETENTION_MS;
+    const keep = next.filter((b,i)=> b.ts>=cutoff || i===next.length-1);
+    let dropped = next.filter(b=>!keep.includes(b));
+    next = keep;
+    if(next.length>TASK_BACKUP_HARD_CAP){ dropped = dropped.concat(next.slice(0, next.length-TASK_BACKUP_HARD_CAP)); next = next.slice(-TASK_BACKUP_HARD_CAP); }
+    // any snapshot that could not be moved out stays inline: drop the oldest of those if the index would be too big
+    while(JSON.stringify(next).length > 900000 && next.some(b=>b.tasks && !b.ref)){
+      const i = next.findIndex(b=>b.tasks && !b.ref); dropped.push(next[i]); next.splice(i,1);
+    }
+    state.taskBackups = next;
+    if(await fsSet('taskBackups', next, true)){
+      dropped.filter(b=>b.ref).forEach(b=>deleteStoreDoc('taskbk_'+b.ts));
+    }
+  } finally { taskBackupBusy = false; }
 }
 async function restoreTaskBackup(ts){
   if(!isSupervisor()){ toast('Only Supervisors can restore a backup'); return; }
   const bkp = state.taskBackups.find(b=>b.ts===ts); if(!bkp) return;
+  if(!bkp.tasks){   // snapshot stored in its own record
+    const t = await fsGet('taskbk_'+ts);
+    if(!Array.isArray(t)){ failNotice('Could not load that backup — check your connection and try again.'); return; }
+    bkp.tasks = t;
+  }
   if(!(await confirmDialog(`Restore the task list to how it was on ${fmtWhen(ts)}? This replaces the current ${state.tasks.length} task(s) with the ${bkp.count} from that backup. The current list is backed up first, so this can be undone.`, {confirmLabel:'Restore', danger:false}))) return;
   const beforeCount = state.tasks.length;
   state.tasks = JSON.parse(JSON.stringify(bkp.tasks));
