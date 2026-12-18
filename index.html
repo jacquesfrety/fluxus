@@ -582,6 +582,18 @@
   .mention-picker-item{padding:6px 9px;border-radius:5px;cursor:pointer;font-size:12.5px;display:flex;
     align-items:center;gap:7px;}
   .mention-picker-item:hover{background:var(--surface2);}
+  .dep-pop{position:fixed;background:var(--surface3);border:1px solid var(--line);border-radius:10px;padding:8px;z-index:90;
+    width:340px;box-shadow:0 10px 30px rgba(0,0,0,.45);}
+  .dep-pop input[type=search]{width:100%;margin-bottom:6px;}
+  .dep-pop-list{max-height:280px;overflow-y:auto;}
+  .dep-row{display:flex;align-items:center;gap:8px;padding:5px 6px;border-radius:6px;cursor:pointer;font-size:12.5px;}
+  .dep-row:hover{background:var(--surface2);}
+  .dep-row input{flex:none;margin:0;}
+  .dep-row .dep-id{font-weight:600;flex:none;min-width:38px;}
+  .dep-row .dep-name{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .dep-row .dep-st{flex:none;font-size:10.5px;}
+  .dep-chip .dep-x{margin-left:6px;cursor:pointer;opacity:.7;}
+  .dep-chip .dep-x:hover{opacity:1;}
   .assignee-picker-pop{position:fixed;background:var(--surface3);border:1px solid var(--line);border-radius:8px;
     padding:5px;z-index:55;max-height:240px;overflow-y:auto;min-width:170px;box-shadow:0 10px 30px rgba(0,0,0,.4);}
   .mention-auto-pop{position:fixed;background:var(--surface3);border:1px solid var(--line);border-radius:8px;
@@ -770,7 +782,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-18 07:49</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-18 14:07</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -8279,12 +8291,8 @@ function renderDrawerContent(taskId){
           onchange="updateField('${t.id}','pct',parseInt(this.value))">
       </div>
 
-      <div class="field"><label>Depends on</label>
-        <div class="dep-checks">
-          ${otherTasks.length===0?'<span class="faint">No other tasks yet</span>':otherTasks.map(o=>`
-            <span class="dep-chip ${t.dependsOn.includes(o.id)?'on':''}" onclick="toggleDep('${t.id}','${o.id}')">${o.id}</span>
-          `).join('')}
-        </div>
+      <div class="field"><label>Depends on <span class="faint" id="dep-count">${t.dependsOn.length?'('+t.dependsOn.length+')':''}</span></label>
+        <div class="dep-checks" id="dep-selected">${depSelectedChipsHTML(t)}</div>
       </div>
 
       <div class="field"><label>Notes</label><textarea rows="3" onchange="updateField('${t.id}','notes',this.value)">${esc(t.notes)}</textarea></div>
@@ -8424,14 +8432,94 @@ async function updateField(id, field, value){
     const db = document.querySelector('.drawer-body'); if(db) db.scrollTop = scrollY;
   }
 }
-async function toggleDep(id, otherId){
+/* "Depends on": the drawer shows only the tasks already chosen (chips, ✕ to remove); a searchable panel
+   ("+ Add / edit") lists the others, so the drawer stays short however many tasks the project has. */
+function depSelectedChipsHTML(t){
+  const byId = new Map(state.tasks.map(x=>[x.id,x]));
+  const chips = (t.dependsOn||[]).map(id=>{
+    const o = byId.get(id);
+    const label = o ? `${id} ${esc(o.name)}` : `${id} (deleted)`;
+    return `<span class="dep-chip on" title="${o?esc(o.name):''}">${label}<span class="dep-x" onclick="event.stopPropagation();depRemove('${t.id}','${id}')">✕</span></span>`;
+  }).join('');
+  return (chips || '<span class="faint" style="font-size:12px">No dependencies</span>') +
+    `<button type="button" class="btn btn-sm btn-ghost" onclick="openDepPicker('${t.id}', this)">+ Add / edit</button>`;
+}
+function refreshDepChips(id){
   const t = state.tasks.find(x=>x.id===id); if(!t) return;
-  if(t.dependsOn.includes(otherId)) t.dependsOn = t.dependsOn.filter(d=>d!==otherId);
-  else t.dependsOn.push(otherId);
+  const el = document.getElementById('dep-selected'); if(el) el.innerHTML = depSelectedChipsHTML(t);
+  const c = document.getElementById('dep-count'); if(c) c.textContent = t.dependsOn.length ? '('+t.dependsOn.length+')' : '';
+}
+// true if `fromId` already depends (directly or through other tasks) on `targetId` — adding the reverse link would make a loop
+function dependsTransitively(fromId, targetId){
+  const byId = new Map(state.tasks.map(x=>[x.id,x]));
+  const seen = new Set(), stack = [fromId];
+  while(stack.length){
+    const cur = byId.get(stack.pop()); if(!cur) continue;
+    for(const d of (cur.dependsOn||[])){ if(d===targetId) return true; if(!seen.has(d)){ seen.add(d); stack.push(d); } }
+  }
+  return false;
+}
+async function depSet(id, otherId, on){
+  const t = state.tasks.find(x=>x.id===id); if(!t) return;
+  if(!Array.isArray(t.dependsOn)) t.dependsOn = [];
+  const has = t.dependsOn.includes(otherId);
+  if(on && !has) t.dependsOn.push(otherId);
+  if(!on && has) t.dependsOn = t.dependsOn.filter(d=>d!==otherId);
+  refreshDepChips(id);
   await saveTasks();
-  document.getElementById('drawer').innerHTML = renderDrawerContent(id);
-  renderChat(id);
   render();
+}
+async function depRemove(id, otherId){ await depSet(id, otherId, false); const p = document.getElementById('dep-pop'); if(p) fillDepPicker(id); }
+async function toggleDep(id, otherId){   // kept for any other caller
+  const t = state.tasks.find(x=>x.id===id); if(!t) return;
+  await depSet(id, otherId, !(t.dependsOn||[]).includes(otherId));
+}
+let depShowCompleted = false;
+function depPickerRows(id, q){
+  const t = state.tasks.find(x=>x.id===id); if(!t) return [];
+  q = (q||'').trim().toLowerCase();
+  const num = x=>parseInt(String(x.id).replace(/\D/g,''),10)||0;
+  return state.tasks
+    .filter(o=>o.id!==id && !o.archived)
+    .filter(o=>t.dependsOn.includes(o.id) || (!dependsTransitively(o.id, id) && (depShowCompleted || o.status!=='Completed')))
+    .filter(o=>!q || o.id.toLowerCase().includes(q) || (o.name||'').toLowerCase().includes(q))
+    .sort((a,b)=>num(a)-num(b));
+}
+function fillDepPicker(id){
+  const pop = document.getElementById('dep-pop'); if(!pop) return;
+  const t = state.tasks.find(x=>x.id===id); if(!t) return;
+  const q = (document.getElementById('dep-search')||{}).value || '';
+  const rows = depPickerRows(id, q);
+  document.getElementById('dep-pop-list').innerHTML = rows.length ? rows.map(o=>`
+    <label class="dep-row"><input type="checkbox" ${t.dependsOn.includes(o.id)?'checked':''} onchange="depSet('${id}','${o.id}',this.checked)">
+      <span class="dep-id">${o.id}</span><span class="dep-name" title="${esc(o.name)}">${esc(o.name)}</span>
+      <span class="dep-st" style="color:${STATUS_COLOR[o.status]||'var(--grey)'}">${esc(o.status||'')}</span></label>`).join('')
+    : `<div class="faint" style="padding:10px;font-size:12px">No matching task${depShowCompleted?'':' (completed tasks are hidden)'}</div>`;
+}
+function closeDepPicker(){
+  const p = document.getElementById('dep-pop'); if(p) p.remove();
+  document.removeEventListener('click', closeDepPickerOutside, true);
+  document.removeEventListener('keydown', closeDepPickerEsc, true);
+}
+function closeDepPickerOutside(e){ const p = document.getElementById('dep-pop'); if(p && !p.contains(e.target)) closeDepPicker(); }
+function closeDepPickerEsc(e){ if(e.key==='Escape'){ e.stopPropagation(); closeDepPicker(); } }
+function openDepPicker(id, anchorEl){
+  closeDepPicker();
+  const pop = document.createElement('div');
+  pop.id = 'dep-pop'; pop.className = 'dep-pop';
+  pop.innerHTML = `<input type="search" id="dep-search" placeholder="Search by number or name…" autocomplete="off" oninput="fillDepPicker('${id}')">
+    <label class="row" style="gap:6px;font-size:11.5px;margin:0 0 6px 2px;cursor:pointer"><input type="checkbox" ${depShowCompleted?'checked':''} onchange="depShowCompleted=this.checked;fillDepPicker('${id}')">Show completed tasks</label>
+    <div class="dep-pop-list" id="dep-pop-list"></div>`;
+  document.body.appendChild(pop);
+  fillDepPicker(id);
+  const r = anchorEl.getBoundingClientRect();
+  const w = pop.offsetWidth, h = pop.offsetHeight;
+  let left = Math.min(Math.max(8, r.left), window.innerWidth - w - 8);
+  let top = r.bottom + 4;
+  if(top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 4);
+  pop.style.left = left+'px'; pop.style.top = top+'px';
+  setTimeout(()=>{ document.addEventListener('click', closeDepPickerOutside, true); document.addEventListener('keydown', closeDepPickerEsc, true); }, 0);
+  document.getElementById('dep-search').focus();
 }
 async function toggleAssignee(id, name){
   const t = state.tasks.find(x=>x.id===id); if(!t) return;
