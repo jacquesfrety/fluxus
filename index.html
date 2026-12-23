@@ -579,6 +579,7 @@
   .mention-picker{position:absolute;background:var(--surface3);border:1px solid var(--line);border-radius:8px;
     padding:5px;margin-top:4px;z-index:5;max-height:160px;overflow-y:auto;min-width:140px;
     box-shadow:0 6px 18px rgba(0,0,0,.35);}
+  .mention-picker-fixed{position:fixed;margin-top:0;z-index:95;max-height:240px;}
   .mention-picker-item{padding:6px 9px;border-radius:5px;cursor:pointer;font-size:12.5px;display:flex;
     align-items:center;gap:7px;}
   .mention-picker-item:hover{background:var(--surface2);}
@@ -782,7 +783,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-18 14:07</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-24 07:54</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -6564,7 +6565,7 @@ function renderPostDrawerContent(postId){
           <div class="chat-compose-foot" style="position:relative">
             <div class="row" style="gap:6px">
               <label class="btn btn-sm btn-ghost" style="margin:0">📎 Image<input type="file" accept="image/*" style="display:none" onchange="handlePostCommentImagePick(event)"></label>
-              <button class="btn btn-sm btn-ghost" onclick="toggleMentionPicker('post-mention-picker','post-comment-input')">@ Tag</button>
+              <button class="btn btn-sm btn-ghost" onclick="toggleMentionPicker('post-mention-picker','post-comment-input',this)">@ Tag</button>
               <div id="post-mention-picker"></div>
             </div>
             <button class="btn btn-gold btn-sm" id="post-comment-btn" onclick="postForumComment('${p.id}')">Post</button>
@@ -8310,7 +8311,7 @@ function renderDrawerContent(taskId){
             <div class="row" style="gap:6px">
               <button type="button" class="btn btn-sm btn-ghost" style="margin:0" onclick="handleImageButtonClick()">📎 Media</button>
               <input type="file" id="chat-image-input" accept="image/*,video/*,.mov,.mp4,.webm,.mkv,.avi,.m4v" multiple style="display:none" onchange="handleImagePick(event)">
-              <button class="btn btn-sm btn-ghost" onclick="toggleMentionPicker('mention-picker','chat-input')">@ Tag</button>
+              <button class="btn btn-sm btn-ghost" onclick="toggleMentionPicker('mention-picker','chat-input',this)">@ Tag</button>
               <div id="mention-picker"></div>
             </div>
             <button class="btn btn-gold btn-sm" id="chat-post-btn" onclick="postMessage('${t.id}')">Post</button>
@@ -8908,17 +8909,47 @@ async function deleteMessage(taskId, msgId){
   await saveChat(taskId, msgs);
   await renderChat(taskId);
 }
-function toggleMentionPicker(pickerId, targetId){
+/* Popups next to a composer (the "@ Tag" list and the typed-"@" suggestions) are placed in the visible part of the
+   window: above the anchor when there is not enough room below (the composer sits at the bottom of the drawer, so
+   the list used to be cut off by the bottom of the window), and never taller than the space available. */
+function placePopup(el, anchorRect, gap){
+  gap = gap || 4;
+  el.style.maxHeight = '';
+  const vh = window.innerHeight, vw = window.innerWidth;
+  const below = vh - anchorRect.bottom - gap - 8, above = anchorRect.top - gap - 8;
+  const h = el.offsetHeight, w = el.offsetWidth;
+  let top, maxH = null;
+  if(h <= below) top = anchorRect.bottom + gap;
+  else if(h <= above) top = anchorRect.top - gap - h;
+  else if(above > below){ maxH = Math.max(80, above); top = anchorRect.top - gap - maxH; }
+  else { maxH = Math.max(80, below); top = anchorRect.bottom + gap; }
+  if(maxH) el.style.maxHeight = maxH+'px';
+  el.style.top = Math.max(8, top)+'px';
+  el.style.left = Math.max(8, Math.min(anchorRect.left, vw - w - 8))+'px';
+}
+function closeMentionPickerPop(){
+  const p = document.getElementById('mention-pop'); if(p) p.remove();
+  mentionPickerOpen = false;
+  document.removeEventListener('click', mentionPickerPopOutside, true);
+  document.removeEventListener('keydown', mentionPickerPopEsc, true);
+}
+function mentionPickerPopOutside(e){ const p = document.getElementById('mention-pop'); if(p && !p.contains(e.target) && !e.target.closest('[onclick*="toggleMentionPicker"]')) closeMentionPickerPop(); }
+function mentionPickerPopEsc(e){ if(e.key==='Escape'){ e.stopPropagation(); closeMentionPickerPop(); } }
+function toggleMentionPicker(pickerId, targetId, btn){
   pickerId = pickerId || 'mention-picker'; targetId = targetId || 'chat-input';
-  mentionPickerOpen = !mentionPickerOpen;
-  const el = document.getElementById(pickerId);
-  if(!el) return;
-  if(!mentionPickerOpen){ el.innerHTML=''; return; }
-  el.innerHTML = `<div class="mention-picker">${
-    state.team.length ? state.team.map(m=>`
+  const wasOpen = !!document.getElementById('mention-pop');
+  closeMentionPickerPop();
+  if(wasOpen) return;
+  mentionPickerOpen = true;
+  const pop = document.createElement('div');
+  pop.id = 'mention-pop'; pop.className = 'mention-picker mention-picker-fixed';
+  pop.innerHTML = state.team.length ? state.team.map(m=>`
       <div class="mention-picker-item" onclick="insertMention('${esc(m.name)}','${targetId}','${pickerId}')">${avatarForMember(m,18)}<span>${esc(m.name)}</span></div>
-    `).join('') : '<div class="faint" style="padding:6px 9px">No team members yet</div>'
-  }</div>`;
+    `).join('') : '<div class="faint" style="padding:6px 9px">No team members yet</div>';
+  document.body.appendChild(pop);
+  const anchor = btn || document.getElementById(targetId);
+  if(anchor) placePopup(pop, anchor.getBoundingClientRect());
+  setTimeout(()=>{ document.addEventListener('click', mentionPickerPopOutside, true); document.addEventListener('keydown', mentionPickerPopEsc, true); }, 0);
 }
 function insertMention(name, targetId, pickerId){
   targetId = targetId || 'chat-input'; pickerId = pickerId || 'mention-picker';
@@ -8928,7 +8959,7 @@ function insertMention(name, targetId, pickerId){
     input.value += sep + '@' + name + ' ';
     input.focus();
   }
-  mentionPickerOpen = false;
+  closeMentionPickerPop();
   const el = document.getElementById(pickerId); if(el) el.innerHTML = '';
 }
 
@@ -8967,6 +8998,7 @@ function renderMentionAutocomplete(ta){
   pop.innerHTML = `<div class="mention-auto-pop" style="left:${rect.left}px;top:${rect.bottom+4}px">${
     mentionAutoItems.map((mem,i)=>`<div class="mention-auto-item ${i===mentionAutoHighlight?'active':''}" onmousedown="event.preventDefault();selectMentionAuto(${i})">${avatarForMember(mem,18)}<span>${esc(mem.name)}</span></div>`).join('')
   }</div>`;
+  placePopup(pop.firstElementChild, rect);   // keep it inside the visible window (above the box if there's no room below)
 }
 function selectMentionAuto(i){
   const mem = mentionAutoItems[i];
