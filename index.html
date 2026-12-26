@@ -294,6 +294,9 @@
   .shvid{display:inline-flex;align-items:center;gap:6px;font-size:22px;padding:4px 10px;border-radius:8px;cursor:pointer;color:var(--ink-dim);}
   .shvid .shvid-ico{font-size:15px;color:var(--gold);}
   .shvid:hover{background:var(--surface3);color:var(--ink);}
+  .stgsel{width:100%;border:0;border-radius:5px;padding:5px 4px;font-size:11.5px;font-weight:600;font-family:inherit;text-align:center;text-align-last:center;cursor:pointer;appearance:none;-webkit-appearance:none;}
+  .stgsel:hover{filter:brightness(1.25);}
+  .stgsel option{background:var(--surface);color:var(--ink);}
   .stgcell.none{background:transparent;color:var(--ink-faint);cursor:default;font-weight:400;}
   .shot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-top:12px;}
   .shot-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;cursor:pointer;transition:border-color .15s;}
@@ -801,7 +804,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-26 14:49</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-26 14:57</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -4957,11 +4960,14 @@ function shotStageCell(s,key){
   const x = shotStageList(s).find(z=>z.key===key);
   if(!x) return `<span class="stgcell none">–</span>`;
   const v = x.status, hex = STATUS_HEX[v]||'#6B7280';
-  const label = v==='Not Started' ? 'Not started' : v==='In Progress' ? 'In progress' : v==='In Review' ? 'In review' : v==='Needs Revision' ? 'Revision' : v;
-  const click = x.task ? `onclick="event.stopPropagation();openDrawer('${x.task.id}')"` : '';
   const bg = v==='Not Started' ? 'var(--surface2)' : hex+'33';
   const col = v==='Not Started' ? 'var(--ink-faint)' : hex;
-  return `<span class="stgcell" ${click} title="${esc(x.label+': '+v)}" style="background:${bg};color:${col}">${v==='Completed'?'✓ ':''}${esc(label)}</span>`;
+  if(!x.task) return `<span class="stgcell" style="background:${bg};color:${col};cursor:default">${esc(v)}</span>`;
+  return `<select class="stgsel" title="${esc(x.label)} — change status" style="background:${bg};color:${col}" onclick="event.stopPropagation()" onchange="changeShotTableStage('${x.task.id}',this.value)">${STATUSES.map(o=>`<option value="${o}" ${o===v?'selected':''}>${o==='Not Started'?'Not started':o==='In Progress'?'In progress':o==='In Review'?'In review':o==='Needs Revision'?'Needs revision':o}</option>`).join('')}</select>`;
+}
+async function changeShotTableStage(taskId, value){
+  await updateField(taskId, 'status', value);
+  render();
 }
 function renderShotsTable(){
   const collapsed = lsGet('seqCollapsed',{});
@@ -4993,7 +4999,7 @@ function renderShotsTable(){
           <td>${shotStatusPill(s)}</td>
           <td class="faint">${n||''}</td><td class="faint">${n?(n/projectFps()).toFixed(1):''}</td>
           ${SHOT_STAGES.map(([k])=>`<td class="stg">${shotStageCell(s,k)}</td>`).join('')}
-          <td class="faint">${(s.assetIds||[]).length||''}</td><td class="faint">${shotLinkedTasks(s.id).length||''}</td><td>${nv?`<span class="shvid" title="Play the latest video${nv>1?' ('+nv+' videos — all are in the shot panel)':''}" onclick="event.stopPropagation();openDocVideo('${shotVideoDocs(s.id)[0].id}')"><span class="shvid-ico">▶</span> 🎬${nv>1?' '+nv:''}</span>`:''}</td>
+          <td class="faint">${(s.assetIds||[]).length||''}</td><td class="faint">${shotLinkedTasks(s.id).length||''}</td><td>${nv?`<span class="shvid" title="Play the latest video${nv>1?' ('+nv+' videos — all are in the shot panel)':''}" onclick="event.stopPropagation();openDocVideo('${shotVideoDocs(s.id)[0].id}')">🎬${nv>1?' '+nv:''}</span>`:''}</td>
           <td style="color:var(--ink-dim)">${esc(s.description||'')}</td></tr>`;
       }).join('');
     }
