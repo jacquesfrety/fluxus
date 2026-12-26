@@ -804,7 +804,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-26 16:35</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-26 16:37</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -4185,7 +4185,7 @@ function renderAssetsView(){
     const texCount = assetTextureCount(a);
     const formats = a.fileFormats||[];
     return `<tr class="taskrow">
-      <td><div class="row" style="gap:12px;align-items:center">${assetThumb(a, 72)}<span class="taskname" onclick="openAssetDrawer('${a.id}')">${esc(a.name)}</span></div></td>
+      <td><div class="row" style="gap:12px;align-items:center"><span style="cursor:pointer;display:inline-flex" onclick="openAssetDrawer('${a.id}')">${assetThumb(a, 72)}</span><span class="taskname" onclick="openAssetDrawer('${a.id}')">${esc(a.name)}</span></div></td>
       <td><input type="number" class="inline-edit" min="0" step="1" style="width:90px;max-width:90px" value="${a.polyCount||''}" placeholder="0" onchange="updateAssetField('${a.id}','polyCount',parseInt(this.value)||0)"></td>
       <td><input type="number" class="inline-edit" min="1" step="1" style="width:70px;max-width:70px" value="${a.materialSlots||1}" placeholder="1" onchange="updateAssetField('${a.id}','materialSlots',parseInt(this.value)||1)"></td>
       <td>
