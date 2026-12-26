@@ -804,7 +804,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-26 16:49</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-26 16:54</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -5343,7 +5343,7 @@ function renderShotDrawerContent(id, seqIdDefault){
       <div class="field"><label>Playblast link ${link(s?.playblast)}</label><input id="shot-playblast" value="${esc(s?.playblast||'')}" placeholder="Paste a Drive / YouTube link"></div>
       <div class="field"><label>Render folder link ${link(s?.renderFolder)}</label><input id="shot-render" value="${esc(s?.renderFolder||'')}" placeholder="Paste the Drive folder link"></div>
       <div class="field"><label>Assets used in this shot</label>
-        <div class="dep-checks">${state.assets.length ? state.assets.map(a=>`<span class="dep-chip ${assetIds.includes(a.id)?'on':''}" data-shot-asset="${a.id}" onclick="this.classList.toggle('on')">${esc(a.name)}</span>`).join('') : '<span class="faint" style="font-size:12px">No assets yet — create them on the Assets page</span>'}</div>
+        <div class="dep-checks">${state.assets.length ? state.assets.map(a=>`<span class="dep-chip ${assetIds.includes(a.id)?'on':''}" data-shot-asset="${a.id}" onclick="toggleShotAsset(${s?`'${s.id}'`:'null'},'${a.id}',this)">${esc(a.name)}</span>`).join('') : '<span class="faint" style="font-size:12px">No assets yet — create them on the Assets page</span>'}</div>
       </div>
       ${s?`<div class="field"><label>Other tasks for this shot</label>
         ${linked.length?linked.map(t=>`<div class="dash-task-row" style="cursor:pointer" onclick="closeDrawer();openDrawer('${t.id}')"><span class="dash-task-main"><span class="task-id mono">${t.id}</span> ${esc(t.name)}</span><span class="dash-task-side"><span class="statuspill" style="background:${STATUS_HEX[t.status]}30;color:${STATUS_COLOR[t.status]}">${esc(t.status)}</span> <span class="chat-action-link" onclick="event.stopPropagation();unlinkTaskFromShot('${t.id}','${s.id}')">unlink</span></span></div>`).join(''):'<div class="faint" style="font-size:12px">No task linked yet.</div>'}
@@ -5354,6 +5354,16 @@ function renderShotDrawerContent(id, seqIdDefault){
         ${s?`<button class="btn btn-danger btn-sm" onclick="deleteShot('${s.id}')">Delete</button>`:'<span></span>'}
         <button class="btn btn-gold" onclick="saveShotForm(${s?`'${s.id}'`:'null'})">${s?'Save changes':'Add shot'}</button>
       </div></div>`;
+}
+// Ticking an asset on an EXISTING shot is saved straight away (so the asset's own "Used in these shots" list is
+// up to date at once); on a shot that isn't created yet it only toggles until "Add shot".
+async function toggleShotAsset(shotId, assetId, el){
+  el.classList.toggle('on');
+  if(!shotId) return;
+  const sh = state.shots.find(x=>x.id===shotId); if(!sh) return;
+  const cur = sh.assetIds||[], on = el.classList.contains('on');
+  sh.assetIds = on ? (cur.includes(assetId)?cur:cur.concat(assetId)) : cur.filter(x=>x!==assetId);
+  await saveShots();
 }
 async function saveShotForm(id, keepOpen){
   const code = document.getElementById('shot-code').value.trim();
