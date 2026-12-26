@@ -804,7 +804,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-26 16:54</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-26 16:56</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -842,7 +842,7 @@
   <div id="sidebar-backdrop" onclick="closeSidebar()"></div>
 </div>
 
-<div id="overlay" onclick="closeDrawer()"></div>
+<div id="overlay" onclick="requestCloseDrawer()"></div>
 <div id="drawer"></div>
 <div id="lightbox" onclick="closeLightbox()">
   <div onclick="event.stopPropagation()" style="display:flex;flex-direction:column;align-items:center;gap:8px;max-width:100%;max-height:100%">
@@ -2361,7 +2361,7 @@ function renderMilestoneDrawerContent(id){
       <div><h2 style="margin:0;font-size:17px">${isNew?'New milestone':'Edit milestone'}</h2></div>
       <div class="row" style="gap:6px">
         ${!isNew?`<button class="btn btn-sm btn-danger" onclick="deleteMilestone('${m.id}')">Delete</button>`:''}
-        <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button>
+        <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button>
       </div>
     </div>
     <div class="drawer-body">
@@ -2659,7 +2659,7 @@ function renderProjectDrawerContent(){
   return `
     <div class="drawer-head">
       <div><h2 style="margin:0;font-size:17px">Edit project</h2></div>
-      <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button>
+      <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button>
     </div>
     <div class="drawer-body">
       <div class="field" style="display:flex;align-items:center;gap:14px">
@@ -3368,7 +3368,7 @@ function renderTeamDrawerContent(id){
       <div><h2 style="margin:0;font-size:17px">${isNew?'New team member':'Edit team member'}</h2></div>
       <div class="row" style="gap:6px">
         ${!isNew?`<button class="btn btn-sm btn-danger" onclick="deleteTeamMember('${m.id}')">Remove</button>`:''}
-        <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button>
+        <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button>
       </div>
     </div>
     <div class="drawer-body">
@@ -3450,7 +3450,7 @@ function renderClaimProfileContent(){
   return `
     <div class="drawer-head">
       <div><h2 style="margin:0;font-size:17px">Add yourself to this project</h2></div>
-      <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button>
+      <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button>
     </div>
     <div class="drawer-body">
       <div class="field" style="display:flex;align-items:center;gap:14px">
@@ -3906,7 +3906,7 @@ function openHelp(){
   drawer.innerHTML = `
     <div class="drawer-head">
       <div><h2 style="margin:0;font-size:17px">Help</h2><div class="faint" style="margin-top:3px">Fluxus — created by Jacques Fréty</div></div>
-      <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button>
+      <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button>
     </div>
     <div class="drawer-body">
       <input id="help-search" placeholder="Search help…" oninput="filterHelp(this.value)" style="width:100%;margin-bottom:10px">
@@ -3942,7 +3942,7 @@ function renderManageCategoriesContent(){
   return `
     <div class="drawer-head">
       <div><h2 style="margin:0;font-size:17px">Manage categories</h2><div class="faint" style="margin-top:3px">The type of work — Modelling, Audio, Rendering…</div></div>
-      <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button>
+      <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button>
     </div>
     <div class="drawer-body">
       <div class="manage-list">${rows}</div>
@@ -4010,7 +4010,7 @@ function renderManageTaskListsContent(){
   return `
     <div class="drawer-head">
       <div><h2 style="margin:0;font-size:17px">Manage task lists</h2><div class="faint" style="margin-top:3px">Groupings of tasks — Environment 1, Environment 2…</div></div>
-      <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button>
+      <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button>
     </div>
     <div class="drawer-body">
       <div class="manage-list">${rows}</div>
@@ -4503,7 +4503,7 @@ function renderAssetDrawerContent(id){
   const maps = a?.textureMaps || [];
   return `<div class="drawer-head">
       <div><h2 style="margin:0;font-size:17px">${a?'Edit asset':'New asset'}</h2></div>
-      <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button>
+      <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button>
     </div>
     <div class="drawer-body">
       <div class="field"><label>Name</label><input id="asset-name" value="${esc(a?.name||'')}" placeholder="e.g. Reception Desk"></div>
@@ -4756,7 +4756,7 @@ function renderLevelDrawerContent(id){
   const totals = l ? levelTotals(l) : {polys:0, textures:0, count:0, instances:0};
   return `<div class="drawer-head">
       <div><h2 style="margin:0;font-size:17px">${l?'Edit level':'New level'}</h2></div>
-      <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button>
+      <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button>
     </div>
     <div class="drawer-body">
       <div class="field"><label>Name</label><input id="level-name" value="${esc(l?.name||'')}" placeholder="e.g. Reception Area"></div>
@@ -5177,7 +5177,7 @@ function openSequenceDrawer(id){
   const drawer = document.getElementById('drawer'); drawer.classList.add('open');
   const q = id ? state.sequences.find(x=>x.id===id) : null;
   drawer.innerHTML = `<div class="drawer-head"><div><h2 style="margin:0;font-size:17px">${q?'Edit sequence':'New sequence'}</h2></div>
-      <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button></div>
+      <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button></div>
     <div class="drawer-body">
       <div class="field-row">
         <div class="field"><label>Sequence number</label><input id="seq-number" type="number" min="1" step="1" value="${q?seqNumber(q):nextSeqNumber()}"></div>
@@ -5321,7 +5321,7 @@ function renderShotDrawerContent(id, seqIdDefault){
   const assetIds = (s && s.assetIds) || [];
   const link = (u)=> u ? `<a href="${esc(u)}" target="_blank" rel="noopener noreferrer" class="chat-link" style="font-size:12px">Open ↗</a>` : '';
   return `<div class="drawer-head"><div><div class="task-id mono">${s?esc(s.code||''):'New shot'}</div><h2 style="margin:4px 0 0;font-size:17px">${s?'Edit shot':'New shot'}</h2></div>
-      <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button></div>
+      <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button></div>
     <div class="drawer-body">
       <div class="field-row">
         <div class="field"><label>Sequence</label><select id="shot-seq" onchange="shotSeqChanged()">${state.sequences.map(q=>`<option value="${q.id}" ${q.id===seqId?'selected':''}>${seqCode(q)} · ${esc(q.name)}</option>`).join('')}</select></div>
@@ -6538,7 +6538,7 @@ function openNewPostDrawer(){
   drawer.innerHTML = `
     <div class="drawer-head">
       <div><h2 style="margin:0;font-size:17px">New post</h2></div>
-      <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button>
+      <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button>
     </div>
     <div class="drawer-body">
       <div class="field"><label>Type</label>
@@ -6645,7 +6645,7 @@ function renderPostDrawerContent(postId){
       </div>
       <div class="row" style="gap:6px">
         ${canDelete?`<button class="btn btn-sm btn-danger" onclick="deletePost('${p.id}')">Delete</button>`:''}
-        <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button>
+        <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button>
       </div>
     </div>
     <div class="drawer-body">
@@ -8086,7 +8086,7 @@ function renderDocFormContent(existing){
   return `
     <div class="drawer-head">
       <div><h2 style="margin:0;font-size:17px">${existing?'Edit link':'Add a link'}</h2></div>
-      <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button>
+      <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button>
     </div>
     <div class="drawer-body">
       <div class="field"><label>Name</label><input id="new-doc-name" placeholder="e.g. Reference photos" value="${esc(d.name||'')}"></div>
@@ -8182,7 +8182,7 @@ function renderDocDrawerContent(docId){
       <div class="row" style="gap:6px">
         ${canDelete?`<button class="btn btn-sm" onclick="editDocument('${d.id}')">Edit</button>
         <button class="btn btn-sm btn-danger" onclick="deleteDocument('${d.id}')">Delete</button>`:''}
-        <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button>
+        <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button>
       </div>
     </div>
     <div class="drawer-body">
@@ -8325,7 +8325,37 @@ async function openDrawer(taskId, focusName){
   if(focusName){ const el = document.getElementById('f-name'); if(el){ el.focus(); el.select(); } }
   await renderChat(taskId);
 }
+/* ---- Unsaved-changes guard for drawers that have a Save button (asset, shot, sequence, level, document,
+   team member, profile, project details, milestone). Closing with ✕ / Cancel / a click outside asks first. ---- */
+const FORM_DRAWER_SAVE_RE = /^(saveAssetForm|saveDocumentForm|saveLevelForm|saveMilestoneDrawer|saveMyProfile|saveProjectDetails|saveSequenceForm|saveShotForm|saveTeamMember)\(/;
+let drawerDirty = false;
+function drawerSaveButton(){
+  return [...document.querySelectorAll('#drawer button[onclick]')].find(b=>FORM_DRAWER_SAVE_RE.test(b.getAttribute('onclick')||'')) || null;
+}
+function markDrawerDirty(ev){
+  const t = ev.target;
+  if(!t || !t.closest || t.closest('#dep-pop,#mention-pop')) return;
+  if(ev.type==='click'){
+    const chip = t.closest('.dep-chip'); if(!chip) return;
+    const sb = drawerSaveButton(); if(!sb) return;
+    if(chip.hasAttribute('data-shot-asset') && !/\(null/.test(sb.getAttribute('onclick'))) return;   // saved straight away on an existing shot
+  } else if(t.matches && t.matches('.inline-edit')) return;                                           // these save themselves
+  if(drawerSaveButton()) drawerDirty = true;
+}
+(function(){
+  const d = document.getElementById('drawer'); if(!d) return;
+  ['input','change','click'].forEach(ev=>d.addEventListener(ev, markDrawerDirty, true));
+  new MutationObserver(()=>{ drawerDirty = false; }).observe(d, {childList:true});     // new content = clean slate
+})();
+async function requestCloseDrawer(){
+  if(drawerDirty && drawerSaveButton()){
+    const ok = await confirmDialog('You have changes that are not saved yet. Close without saving them?', {confirmLabel:'Close without saving'});
+    if(!ok) return;
+  }
+  closeDrawer();
+}
 function closeDrawer(){
+  drawerDirty = false;
   document.getElementById('overlay').classList.remove('open');
   document.getElementById('drawer').classList.remove('open');
   state.drawerTaskId = null;
@@ -8344,7 +8374,7 @@ function renderDrawerContent(taskId){
       <div class="row" style="gap:6px">
         ${isSupervisor()?`<button class="btn btn-sm" onclick="setTasksArchived(['${t.id}'], ${t.archived?'false':'true'})">${t.archived?'↩ Unarchive':'🗄 Archive'}</button>`:''}
         <button class="btn btn-sm btn-danger" onclick="deleteTask('${t.id}')">Delete</button>
-        <button class="btn btn-sm btn-ghost" onclick="closeDrawer()">✕</button>
+        <button class="btn btn-sm btn-ghost" onclick="requestCloseDrawer()">✕</button>
       </div>
     </div>
     <div class="drawer-body">
