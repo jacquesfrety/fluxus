@@ -291,6 +291,9 @@
   .shcode{font-weight:700;color:var(--ink);text-decoration:underline;text-underline-offset:2px;}
   .stgcell{display:block;border-radius:5px;padding:5px 4px;font-size:11.5px;font-weight:600;cursor:pointer;white-space:nowrap;}
   .stgcell:hover{filter:brightness(1.2);}
+  .shvid{display:inline-flex;align-items:center;gap:6px;font-size:22px;padding:4px 10px;border-radius:8px;cursor:pointer;color:var(--ink-dim);}
+  .shvid .shvid-ico{font-size:15px;color:var(--gold);}
+  .shvid:hover{background:var(--surface3);color:var(--ink);}
   .stgcell.none{background:transparent;color:var(--ink-faint);cursor:default;font-weight:400;}
   .shot-grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:12px;margin-top:12px;}
   .shot-card{background:var(--surface);border:1px solid var(--line);border-radius:var(--r);overflow:hidden;cursor:pointer;transition:border-color .15s;}
@@ -798,7 +801,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-26 14:40</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-26 14:49</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -4990,7 +4993,7 @@ function renderShotsTable(){
           <td>${shotStatusPill(s)}</td>
           <td class="faint">${n||''}</td><td class="faint">${n?(n/projectFps()).toFixed(1):''}</td>
           ${SHOT_STAGES.map(([k])=>`<td class="stg">${shotStageCell(s,k)}</td>`).join('')}
-          <td class="faint">${(s.assetIds||[]).length||''}</td><td class="faint">${shotLinkedTasks(s.id).length||''}</td><td class="faint">${nv?'🎬 '+nv:''}</td>
+          <td class="faint">${(s.assetIds||[]).length||''}</td><td class="faint">${shotLinkedTasks(s.id).length||''}</td><td>${nv?`<span class="shvid" title="Play the latest video${nv>1?' ('+nv+' videos — all are in the shot panel)':''}" onclick="event.stopPropagation();openDocVideo('${shotVideoDocs(s.id)[0].id}')"><span class="shvid-ico">▶</span> 🎬${nv>1?' '+nv:''}</span>`:''}</td>
           <td style="color:var(--ink-dim)">${esc(s.description||'')}</td></tr>`;
       }).join('');
     }
