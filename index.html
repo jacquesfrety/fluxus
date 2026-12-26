@@ -804,7 +804,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-26 17:01</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-26 17:06</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -4542,14 +4542,14 @@ function renderAssetDrawerContent(id){
       <div class="field"><label>Notes</label><textarea id="asset-notes" rows="3" placeholder="Optional">${esc(a?.notes||'')}</textarea></div>
       ${isAnimProject() ? `<div class="field"><label>Used in these shots</label>
         <div class="manage-list" style="max-height:230px;overflow:auto">${state.shots.length ? state.shots.map(sh=>`
-          <label style="display:flex;align-items:center;gap:10px;padding:6px 2px;cursor:pointer;text-transform:none;letter-spacing:0;font-size:13px;font-weight:500;color:var(--ink)">
+          <label style="display:flex;align-items:center;gap:10px;margin:0;padding:1px 2px;cursor:pointer;text-transform:none;letter-spacing:0;font-size:13px;font-weight:500;color:var(--ink)">
             <input type="checkbox" data-shot-id="${sh.id}" ${(sh.assetIds||[]).includes(a&&a.id)?'checked':''} style="width:auto;flex:0 0 auto;margin:0">
             <span>${esc(sh.code||'—')}${sh.description?` <span class="faint" style="font-weight:400">— ${esc(String(sh.description).slice(0,50))}</span>`:''}</span>
           </label>`).join('') : '<div class="faint" style="font-size:12px">No shots yet — create one on the Shots page</div>'}
         </div>
       </div>` : `<div class="field"><label>Used in these levels</label>
         <div class="manage-list">${state.levels.length ? state.levels.map(l=>`
-          <label style="display:flex;align-items:center;gap:10px;padding:6px 2px;cursor:pointer;text-transform:none;letter-spacing:0;font-size:13px;font-weight:500;color:var(--ink)">
+          <label style="display:flex;align-items:center;gap:10px;margin:0;padding:1px 2px;cursor:pointer;text-transform:none;letter-spacing:0;font-size:13px;font-weight:500;color:var(--ink)">
             <input type="checkbox" data-level-id="${l.id}" ${usedLevelIds.includes(l.id)?'checked':''} style="width:auto;flex:0 0 auto;margin:0">
             <span>${esc(l.name)}</span>
           </label>`).join('') : '<div class="faint" style="font-size:12px">No levels yet — create one on the Levels page</div>'}
