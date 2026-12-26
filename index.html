@@ -804,7 +804,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-26 16:37</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-26 16:39</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -4533,10 +4533,10 @@ function renderAssetDrawerContent(id){
       <div class="field"><label>Notes</label><textarea id="asset-notes" rows="3" placeholder="Optional">${esc(a?.notes||'')}</textarea></div>
       <div class="field"><label>Used in these levels</label>
         <div class="manage-list">${state.levels.length ? state.levels.map(l=>`
-          <div class="dash-task-row">
+          <label style="display:flex;align-items:center;gap:10px;padding:6px 2px;cursor:pointer;text-transform:none;letter-spacing:0;font-size:13px;font-weight:500;color:var(--ink)">
+            <input type="checkbox" data-level-id="${l.id}" ${usedLevelIds.includes(l.id)?'checked':''} style="width:auto;flex:0 0 auto;margin:0">
             <span>${esc(l.name)}</span>
-            <input type="checkbox" data-level-id="${l.id}" ${usedLevelIds.includes(l.id)?'checked':''}>
-          </div>`).join('') : '<div class="faint" style="font-size:12px">No levels yet — create one on the Levels page</div>'}
+          </label>`).join('') : '<div class="faint" style="font-size:12px">No levels yet — create one on the Levels page</div>'}
         </div>
       </div>
       ${a?renderAssetTasksSection(a.id):''}
