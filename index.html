@@ -852,7 +852,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-29 11:51</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-29 11:57</span></div>
       <div class="sidebar-foot-inner">
       <div class="pc-row" id="pc-row"></div>
       <div class="whoami-label">You are</div>
@@ -1543,7 +1543,7 @@ function roBlocked(){
   }, 500);
 }
 async function fsSet(key, value, quiet){
-  if(key!=='notifications' && isReadOnlyUser()){ roBlocked(); return false; }
+  if(key!=='notifications' && !String(key).startsWith('uprefs_') && isReadOnlyUser()){ roBlocked(); return false; }
   if(!db || !state.projectId){ toast('Not connected — nothing was saved'); return false; }
   try{
     const json = JSON.stringify(value);
@@ -1598,6 +1598,7 @@ async function loadAll(){
     state.milestones = milestones || [];
     state.timelineLabelsWidth = lsGet('timelineLabelsWidth', 420);
     applyTheme(lsGet('theme', 'dark'));
+    await syncProjColorFromCloud();
     if(categories !== null){
       // current shape: categories + taskLists are already separate
       state.categories = ensureCategoryShape(categories);
@@ -2630,11 +2631,28 @@ const PROJ_COLORS = [
   {k:'olive', n:'Olive', h:75, s:40}, {k:'amber', n:'Amber', h:30, s:60}, {k:'wine', n:'Wine', h:340, s:48}, {k:'violet', n:'Violet', h:275, s:48}
 ];
 function getProjColorKey(){ const m = lsGet('projColors', {}) || {}; return (state.projectId && m[state.projectId]) || ''; }
+function projColorCloudKey(){ return (typeof authUser!=='undefined' && authUser && authUser.uid) ? 'uprefs_'+authUser.uid : null; }
 function setProjColor(k){
   const m = lsGet('projColors', {}) || {};
   if(k) m[state.projectId] = k; else delete m[state.projectId];
   lsSet('projColors', m);
   applyProjColor(); renderProjColorRow();
+  const ck = projColorCloudKey();
+  if(ck) fsSet(ck, {color:k||''}, true);   // personal doc (one per signed-in user, per project): follows the user to any PC or phone
+}
+// the colour saved in the user's own record wins over this browser's copy, so a choice made on another device appears here
+async function syncProjColorFromCloud(){
+  try{
+    const ck = projColorCloudKey(); if(!ck) return;
+    const up = await fsGet(ck);
+    const m = lsGet('projColors', {}) || {};
+    if(up && typeof up.color==='string'){
+      if(up.color) m[state.projectId] = up.color; else delete m[state.projectId];
+      lsSet('projColors', m);
+    } else if(m[state.projectId]){
+      fsSet(ck, {color:m[state.projectId]}, true);   // first time: upload the colour already chosen in this browser
+    }
+  }catch(e){ console.error(e); }
 }
 function applyProjColor(){
   const sb = document.getElementById('sidebar'); if(!sb) return;
@@ -2644,8 +2662,8 @@ function applyProjColor(){
   const light = (state.theme==='light' || state.theme==='studio');
   const H = c.h, S = c.s;
   const v = light
-    ? {bg:`hsl(${H},${S}%,95%)`, line:`hsl(${H},${Math.round(S*.7)}%,80%)`, band:`hsl(${H},${S}%,89%)`, ink:`hsl(${H},${S}%,16%)`, dim:`hsl(${H},${Math.round(S*.6)}%,30%)`}
-    : {bg:`hsl(${H},${S}%,12%)`, line:`hsl(${H},${Math.round(S*.7)}%,25%)`, band:`hsl(${H},${S}%,19%)`, ink:`hsl(${H},${Math.min(S+20,80)}%,94%)`, dim:`hsl(${H},${Math.round(S*.7)}%,78%)`};
+    ? {bg:`hsl(${H},${S}%,95%)`, line:`hsl(${H},${Math.round(S*.7)}%,80%)`, band:`hsl(${H},${S}%,89%)`, ink:`hsl(${H},${Math.round(S*.35)}%,16%)`, dim:`hsl(${H},${Math.round(S*.25)}%,32%)`}
+    : {bg:`hsl(${H},${S}%,12%)`, line:`hsl(${H},${Math.round(S*.7)}%,25%)`, band:`hsl(${H},${S}%,19%)`, ink:`hsl(${H},${Math.round(S*.3)}%,94%)`, dim:`hsl(${H},${Math.round(S*.2)}%,76%)`};
   sb.style.setProperty('--sb-bg', v.bg); sb.style.setProperty('--sb-line', v.line); sb.style.setProperty('--sb-band', v.band);
   sb.style.setProperty('--sb-ink', v.ink); sb.style.setProperty('--sb-dim', v.dim);
   sb.style.setProperty('--sb-active-bg', 'var(--gold)'); sb.style.setProperty('--sb-active-ink', 'var(--on-gold)');
