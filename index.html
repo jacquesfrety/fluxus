@@ -39,19 +39,19 @@
   /* Light ("Daylight"): cool grey page, white cards, blue accent */
   html[data-theme="light"]{
     --bg:#F1F4F9; --surface:#FFFFFF; --surface2:#EEF2F8; --surface3:#E0E7F1;
-    --line:#E2E8F0; --ink:#1B2433; --ink-dim:#4A5870; --ink-faint:#8392AB;
+    --line:#C5CFDF; --ink:#1B2433; --ink-dim:#3E4C65; --ink-faint:#66768F;
     --gold:#2F55D4; --gold-dim:#2443AE; --on-gold:#FFFFFF; --hair:rgba(0,0,0,.07);
     --blue:#2F7FBF; --green:#2E8B57; --pink:#A8559C; --orange:#C27A14; --red:#D2474D;
-    --chart-line:#E2E8F0; --chart-label:#8392AB; --chart-value:#4A5870; --chart-value-strong:#1B2433;
+    --chart-line:#C5CFDF; --chart-label:#66768F; --chart-value:#4A5870; --chart-value-strong:#1B2433;
     --weekend-bg:rgba(30,50,90,.05); --holiday-bg:rgba(210,71,77,.12);
   }
   /* Studio: warm paper, terracotta accent (light-type theme) */
   html[data-theme="studio"]{
-    --bg:#F4EFE6; --surface:#FBF8F2; --surface2:#EFE8DB; --surface3:#E4DAC8;
-    --line:#DDD3C2; --ink:#2B2620; --ink-dim:#5E564A; --ink-faint:#8F8571;
-    --gold:#C2552D; --gold-dim:#A8441F; --on-gold:#FFFFFF; --hair:rgba(0,0,0,.08);
+    --bg:#EBE4D6; --surface:#FFFDF8; --surface2:#EFE7D8; --surface3:#DED2BB;
+    --line:#BDAF95; --ink:#1E1A14; --ink-dim:#4A4236; --ink-faint:#665C49;
+    --gold:#B84A21; --gold-dim:#A8441F; --on-gold:#FFFFFF; --hair:rgba(0,0,0,.08);
     --teal:#2F8F86; --blue:#3B6FB6; --grey:#8A8272; --violet:#8E5CCB; --green:#4C8A5B; --red:#C4474D; --orange:#B97A1E; --pink:#A8559C;
-    --chart-line:#DDD3C2; --chart-label:#8F8571; --chart-value:#5E564A; --chart-value-strong:#2B2620;
+    --chart-line:#BDAF95; --chart-label:#665C49; --chart-value:#4A4236; --chart-value-strong:#1E1A14;
     --weekend-bg:rgba(60,40,10,.05); --holiday-bg:rgba(196,71,77,.13);
   }
   /* Midnight Blue: deep navy (dark-type theme) */
@@ -842,7 +842,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-29 11:19</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-29 11:24</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -2431,7 +2431,7 @@ async function deleteMilestone(id){
   closeDrawer();
   render();
 }
-const THEME_META = {dark:'#0E1015', light:'#F3F4F6', studio:'#F4EFE6', midnight:'#0B1220'};
+const THEME_META = {dark:'#0E1015', light:'#F3F4F6', studio:'#EBE4D6', midnight:'#0B1220'};
 function applyTheme(t){
   if(!THEME_META[t]) t = 'dark';
   state.theme = t;
