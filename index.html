@@ -27,11 +27,11 @@
 <link href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@500&display=swap" rel="stylesheet">
 <style>
   :root{
-    --bg:#0E1015; --surface:#1B1F27; --surface2:#262B35; --surface3:#333A47;
-    --line:#3C4452; --ink:#F4F5F7; --ink-dim:#C5CBD6; --ink-faint:#8F98A9;
+    --bg:#0A0C10; --surface:#1D222B; --surface2:#2A303C; --surface3:#373F4E;
+    --line:#4A5365; --ink:#F4F5F7; --ink-dim:#C5CBD6; --ink-faint:#8F98A9;
     --gold:#D9A441; --gold-dim:#B98A34; --teal:#4FB6AC; --blue:#3B82F6;
     --grey:#6B7280; --violet:#B08BE0; --green:#6FCF97; --red:#E5646A; --orange:#D2A056; --pink:#D08AC8;
-    --chart-line:#3C4452; --chart-label:#8F98A9; --chart-value:#C5CBD6; --chart-value-strong:#0F1216;
+    --chart-line:#4A5365; --chart-label:#8F98A9; --chart-value:#C5CBD6; --chart-value-strong:#0F1216;
     --weekend-bg:rgba(255,255,255,.09); --holiday-bg:rgba(229,100,106,.16);
     --on-gold:#1A1608; --hair:rgba(255,255,255,.06);
     --r:7px;
@@ -56,9 +56,9 @@
   }
   /* Midnight Blue: deep navy (dark-type theme) */
   html[data-theme="midnight"]{
-    --bg:#0B1220; --surface:#121B2E; --surface2:#1A2540; --surface3:#26335A;
-    --line:#2A3858; --ink:#EAF0FB; --ink-dim:#B6C2DB; --ink-faint:#8190B0;
-    --chart-line:#2A3858; --chart-label:#8190B0; --chart-value:#B6C2DB;
+    --bg:#070D19; --surface:#121C31; --surface2:#1D2B4D; --surface3:#2A3B66;
+    --line:#3A4B73; --ink:#EAF0FB; --ink-dim:#B6C2DB; --ink-faint:#8190B0;
+    --chart-line:#3A4B73; --chart-label:#8190B0; --chart-value:#B6C2DB;
     --weekend-bg:rgba(160,185,255,.07);
   }
   *{box-sizing:border-box;}
@@ -842,7 +842,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-29 11:24</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-29 11:34</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -2431,7 +2431,7 @@ async function deleteMilestone(id){
   closeDrawer();
   render();
 }
-const THEME_META = {dark:'#0E1015', light:'#F3F4F6', studio:'#EBE4D6', midnight:'#0B1220'};
+const THEME_META = {dark:'#0A0C10', light:'#F3F4F6', studio:'#EBE4D6', midnight:'#070D19'};
 function applyTheme(t){
   if(!THEME_META[t]) t = 'dark';
   state.theme = t;
