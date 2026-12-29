@@ -804,7 +804,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-26 17:06</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-29 08:02</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -1040,6 +1040,7 @@ function initDriveAuth(){
       saveDriveTokenToSession(resp.access_token, resp.expires_in);
       state.driveSignedIn = true;
       state.driveNeedsReconnect = false;
+      setTimeout(()=>{ try{ retryFailedDrivePictures(); }catch(e){} }, 800);   // pictures that failed while disconnected get another go
       const rootId = driveFolderId(state.project.driveUrl);
       state.driveBreadcrumb = restoredDriveBreadcrumb(rootId);
       state.driveCurrentFolderId = state.driveBreadcrumb[state.driveBreadcrumb.length-1].id;
@@ -1249,9 +1250,8 @@ async function chatImgError(img){
   img.dataset.retried = '1';
   if(!state.driveSignedIn){ fallbackLink('🖼 Photo (sign in to Google, then reload, to preview here)'); return; }
   try{
-    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${entry.id}?fields=thumbnailLink,webViewLink`, { headers: driveHeaders() });
-    if(!res.ok) throw new Error('refresh failed: '+res.status);
-    const data = await res.json();
+    const data = await driveFreshThumb(entry.id);
+    if(!data) throw new Error('refresh failed');
     entry.thumbnailLink = data.thumbnailLink || entry.thumbnailLink;
     entry.webViewLink = data.webViewLink || entry.webViewLink;
     img.src = entry.thumbnailLink;
@@ -5607,20 +5607,51 @@ function galleryOpenVideo(i){
   if(state.driveSignedIn){ openVideoReview({ id:it.id, name:it.name, webViewLink:it.webViewLink, mimeType:'video/mp4' }); return; }
   if(it.webViewLink) window.open(it.webViewLink, '_blank', 'noopener');
 }
+// Fresh preview link for a Drive file: up to 3 attempts a few seconds apart (Drive may still be making the preview,
+// or the connection / token may be mid-refresh). Returns {thumbnailLink, webViewLink} or null.
+async function driveFreshThumb(fileId){
+  const waits = [0, 2500, 6000];
+  for(let i=0;i<waits.length;i++){
+    if(waits[i]) await new Promise(r=>setTimeout(r, waits[i]));
+    if(!state.driveSignedIn) continue;
+    try{
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?fields=thumbnailLink,webViewLink&supportsAllDrives=true`, { headers: driveHeaders() });
+      if(res.ok){ const d = await res.json(); if(d.thumbnailLink) return d; }
+    }catch(e){}
+  }
+  return null;
+}
+function galleryPlaceholder(img, it){
+  const ph = document.createElement('div');
+  ph.className = 'gallery-ph'; ph.dataset.gi = img.dataset.gi; ph.title = 'Picture could not load — click to reload';
+  ph.style.cursor = 'pointer'; ph.innerHTML = '<span style="text-align:center;line-height:1.3">'+(it && it.video ? '🎬' : '🖼')+'<br><span style="font-size:13px;color:var(--gold)">↻ reload</span></span>';
+  ph.onclick = ()=> galleryReloadTile(ph);
+  img.replaceWith(ph);
+}
+async function galleryReloadTile(ph){
+  const it = galleryState().items[+ph.dataset.gi]; if(!it) return;
+  const orig = ph.innerHTML;
+  ph.innerHTML = '<span class="faint" style="font-size:13px">loading…</span>';
+  const fresh = await driveFreshThumb(it.id);
+  if(!fresh){ ph.innerHTML = orig; return; }
+  it.thumbnailLink = fresh.thumbnailLink;
+  const img = document.createElement('img');
+  img.loading = 'lazy'; img.dataset.gi = ph.dataset.gi; img.dataset.retried = '1'; img.onerror = ()=>galleryImgError(img);
+  img.src = driveThumbLarge(fresh.thumbnailLink,480);
+  ph.replaceWith(img);
+}
+function retryFailedDrivePictures(){
+  document.querySelectorAll('.gallery-ph[data-gi]').forEach((ph,i)=> setTimeout(()=>galleryReloadTile(ph), i*250));
+}
 async function galleryImgError(img){
-  // Drive thumbnail links expire — refresh once if signed in, otherwise show a plain placeholder
+  // Drive thumbnail links expire — fetch a fresh one (3 tries); if that fails show a tile you can click to reload
   const it = galleryState().items[+img.dataset.gi];
   if(it && state.driveSignedIn && !img.dataset.retried){
     img.dataset.retried = '1';
-    try{
-      const res = await fetch(`https://www.googleapis.com/drive/v3/files/${it.id}?fields=thumbnailLink`, { headers: driveHeaders() });
-      const data = await res.json();
-      if(data.thumbnailLink){ it.thumbnailLink = data.thumbnailLink; img.src = driveThumbLarge(data.thumbnailLink,480); return; }
-    }catch(e){}
+    const fresh = await driveFreshThumb(it.id);
+    if(fresh){ it.thumbnailLink = fresh.thumbnailLink; img.src = driveThumbLarge(fresh.thumbnailLink,480); return; }
   }
-  const ph = document.createElement('div');
-  ph.className = 'gallery-ph'; ph.textContent = it && it.video ? '🎬' : '🖼';
-  img.replaceWith(ph);
+  galleryPlaceholder(img, it);
 }
 
 /* ============================= KANBAN VIEW ============================= */
@@ -6786,9 +6817,8 @@ async function forumImgError(img){
   img.dataset.retried = '1';
   if(!state.driveSignedIn){ fallbackLink('🖼 Image (sign in to Google, then reload, to preview here)'); return; }
   try{
-    const res = await fetch(`https://www.googleapis.com/drive/v3/files/${target.driveFile.id}?fields=thumbnailLink,webViewLink`, { headers: driveHeaders() });
-    if(!res.ok) throw new Error('refresh failed: '+res.status);
-    const data = await res.json();
+    const data = await driveFreshThumb(target.driveFile.id);
+    if(!data) throw new Error('refresh failed');
     target.driveFile.thumbnailLink = data.thumbnailLink || target.driveFile.thumbnailLink;
     target.driveFile.webViewLink = data.webViewLink || target.driveFile.webViewLink;
     img.src = target.driveFile.thumbnailLink;
