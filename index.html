@@ -100,7 +100,7 @@
   .picker-item:hover{border-color:var(--ink-faint);}
 
   /* ---- sidebar ---- */
-  #sidebar{width:216px;flex:0 0 216px;background:var(--surface);border-right:1px solid var(--line);
+  #sidebar{width:216px;flex:0 0 216px;background:var(--sb-bg,var(--surface));border-right:1px solid var(--sb-line,var(--line));
     display:flex;flex-direction:column;padding:18px 12px;
     overflow-y:auto;overflow-x:hidden;min-height:0;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:transparent transparent;}
   /* Discord-style: slim scrollbar that appears only while hovering the menu; wheel / middle-click autoscroll work as usual */
@@ -130,12 +130,22 @@
   .project-header-notes{margin-top:9px;color:var(--ink-dim);font-size:13px;white-space:pre-wrap;line-height:1.5;}
   nav{display:flex;flex-direction:column;gap:2px;}
   .nav-group-label{font-size:11.5px;font-weight:700;text-transform:uppercase;letter-spacing:.7px;
-    color:var(--ink);background:var(--surface3);border-radius:6px;padding:6px 10px;margin:16px 0 6px;}
+    color:var(--sb-ink,var(--ink));background:var(--sb-band,var(--surface3));border-radius:6px;padding:6px 10px;margin:16px 0 6px;}
   .nav-group-label.first{margin-top:2px;}
   .nav-btn{display:flex;align-items:center;gap:10px;padding:9px 10px;border:none;background:none;
-    color:var(--ink-dim);border-radius:6px;text-align:left;font-size:13.5px;font-weight:500;}
-  .nav-btn:hover{background:var(--surface2);color:var(--ink);}
-  .nav-btn.active{background:var(--surface2);color:var(--gold);}
+    color:var(--sb-dim,var(--ink-dim));border-radius:6px;text-align:left;font-size:13.5px;font-weight:500;}
+  .nav-btn:hover{background:var(--sb-band,var(--surface2));color:var(--sb-ink,var(--ink));}
+  .nav-btn.active{background:var(--sb-active-bg,var(--surface2));color:var(--sb-active-ink,var(--gold));}
+  #sidebar .brand-name,#sidebar .fluxus-tag{color:var(--sb-ink,var(--ink));}
+  #sidebar .brand-sub,#sidebar .faint,#sidebar .whoami-label,#sidebar .app-version{color:var(--sb-dim,var(--ink-faint));}
+  #sidebar .sidebar-foot-inner{border-top-color:var(--sb-line,var(--line));}
+  #sidebar .theme-toggle{background:var(--sb-band,var(--surface2));}
+  .pc-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:0 0 10px;}
+  .pc-row .pc-lbl{font-size:10.5px;width:100%;color:var(--sb-dim,var(--ink-faint));}
+  .pc-dot{width:16px;height:16px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer;flex:0 0 auto;}
+  .pc-dot.on{border-color:var(--sb-ink,var(--ink));box-shadow:0 0 0 1px var(--sb-bg,var(--surface)) inset;}
+  .pc-dot.def{background:var(--surface3);border:1px dashed var(--ink-faint);}
+  .pc-dot.def.on{border:2px solid var(--sb-ink,var(--ink));}
   .nav-icon{width:16px;text-align:center;opacity:1;font-size:14px;}
   .sidebar-foot{margin-top:auto;}
   .sidebar-foot-inner{padding-top:14px;border-top:1px solid var(--line);margin-top:10px;}
@@ -842,8 +852,9 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-29 11:34</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-29 11:51</span></div>
       <div class="sidebar-foot-inner">
+      <div class="pc-row" id="pc-row"></div>
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
       <div class="theme-toggle" id="theme-toggle">
@@ -2436,6 +2447,7 @@ function applyTheme(t){
   if(!THEME_META[t]) t = 'dark';
   state.theme = t;
   document.documentElement.setAttribute('data-theme', t);
+  if(typeof applyProjColor==='function') applyProjColor();
   const m = document.querySelector('meta[name="theme-color"]'); if(m) m.setAttribute('content', THEME_META[t]);
 }
 async function setTheme(t){
@@ -2611,8 +2623,44 @@ function navVisibleForProduction(id){
   if(id==='levels') return prod!=='Animation';
   return true;
 }
+
+/* ---- Menu colour per project (personal: stored in this browser, keyed by project; never shared with other users) ---- */
+const PROJ_COLORS = [
+  {k:'indigo', n:'Indigo', h:230, s:55}, {k:'ocean', n:'Ocean', h:205, s:60}, {k:'teal', n:'Teal', h:178, s:55}, {k:'forest', n:'Forest', h:140, s:42},
+  {k:'olive', n:'Olive', h:75, s:40}, {k:'amber', n:'Amber', h:30, s:60}, {k:'wine', n:'Wine', h:340, s:48}, {k:'violet', n:'Violet', h:275, s:48}
+];
+function getProjColorKey(){ const m = lsGet('projColors', {}) || {}; return (state.projectId && m[state.projectId]) || ''; }
+function setProjColor(k){
+  const m = lsGet('projColors', {}) || {};
+  if(k) m[state.projectId] = k; else delete m[state.projectId];
+  lsSet('projColors', m);
+  applyProjColor(); renderProjColorRow();
+}
+function applyProjColor(){
+  const sb = document.getElementById('sidebar'); if(!sb) return;
+  const names = ['--sb-bg','--sb-line','--sb-band','--sb-ink','--sb-dim','--sb-active-bg','--sb-active-ink'];
+  const c = PROJ_COLORS.find(x=>x.k===getProjColorKey());
+  if(!c){ names.forEach(n=>sb.style.removeProperty(n)); return; }
+  const light = (state.theme==='light' || state.theme==='studio');
+  const H = c.h, S = c.s;
+  const v = light
+    ? {bg:`hsl(${H},${S}%,95%)`, line:`hsl(${H},${Math.round(S*.7)}%,80%)`, band:`hsl(${H},${S}%,89%)`, ink:`hsl(${H},${S}%,16%)`, dim:`hsl(${H},${Math.round(S*.6)}%,30%)`}
+    : {bg:`hsl(${H},${S}%,12%)`, line:`hsl(${H},${Math.round(S*.7)}%,25%)`, band:`hsl(${H},${S}%,19%)`, ink:`hsl(${H},${Math.min(S+20,80)}%,94%)`, dim:`hsl(${H},${Math.round(S*.7)}%,78%)`};
+  sb.style.setProperty('--sb-bg', v.bg); sb.style.setProperty('--sb-line', v.line); sb.style.setProperty('--sb-band', v.band);
+  sb.style.setProperty('--sb-ink', v.ink); sb.style.setProperty('--sb-dim', v.dim);
+  sb.style.setProperty('--sb-active-bg', 'var(--gold)'); sb.style.setProperty('--sb-active-ink', 'var(--on-gold)');
+}
+function renderProjColorRow(){
+  const el = document.getElementById('pc-row'); if(!el) return;
+  if(!state.projectId){ el.innerHTML=''; return; }
+  const cur = getProjColorKey();
+  el.innerHTML = `<div class="pc-lbl">Menu colour (only for you)</div>`
+    + `<button class="pc-dot def ${cur?'':'on'}" title="Default" aria-label="Default colour" onclick="setProjColor('')"></button>`
+    + PROJ_COLORS.map(c=>`<button class="pc-dot ${cur===c.k?'on':''}" title="${c.n}" aria-label="${c.n}" style="background:hsl(${c.h},${c.s}%,38%)" onclick="setProjColor('${c.k}')"></button>`).join('');
+}
 function renderNav(){
   renderMobileTabs();
+  applyProjColor(); renderProjColorRow();
   const nav = document.getElementById('nav');
   const items = NAV.filter(n=>(!n.supervisorOnly || isSupervisor()) && navVisibleForProduction(n.id));
   let lastGroup = null;
