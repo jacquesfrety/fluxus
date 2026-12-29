@@ -804,7 +804,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-29 08:02</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-29 08:13</span></div>
       <div class="sidebar-foot-inner">
       <div class="whoami-label">You are</div>
       <div id="whoami"></div>
@@ -7362,6 +7362,38 @@ async function openDriveMedia(f, kind){
    everything else), so pins and drawings on them are stored and shared exactly like on any other
    Drive image — just reached from a different starting point, and with no "next file" to step to
    since there's no folder listing here to draw siblings from ---- */
+// The big preview (=s1600 thumbnail link) can fail where the small one works (expired link, large size not ready, odd formats such as .webp).
+// Fallback chain: 1) fresh preview link  2) download the file itself with the Drive token  3) message + "Open in Google Drive".
+async function lightboxImgError(img, fileId){
+  const stillHere = ()=> currentDriveMediaFileId===fileId && document.getElementById('drive-lightbox-img')===img;
+  const step = +(img.dataset.fb||0);
+  img.dataset.fb = String(step+1);
+  if(step===0){
+    const fresh = state.driveSignedIn ? await driveFreshThumb(fileId) : null;
+    if(!stillHere()) return;
+    if(fresh){ img.src = driveThumbLarge(fresh.thumbnailLink,1600); return; }
+  }
+  if(step<=1 && state.driveSignedIn){
+    try{
+      const res = await fetch(`https://www.googleapis.com/drive/v3/files/${fileId}?alt=media&supportsAllDrives=true`, { headers: driveHeaders() });
+      if(res.ok){
+        const blob = await res.blob();
+        if(!stillHere()) return;
+        if(currentDriveMediaUrl) URL.revokeObjectURL(currentDriveMediaUrl);
+        currentDriveMediaUrl = URL.createObjectURL(blob);
+        img.dataset.fb = '2';
+        img.src = currentDriveMediaUrl;
+        return;
+      }
+    }catch(e){}
+  }
+  if(!stillHere()) return;
+  img.style.display = 'none';
+  const note = document.createElement('div');
+  note.style.cssText = 'color:#fff;text-align:center;padding:40px;max-width:420px';
+  note.innerHTML = '🖼 This picture could not be loaded here.<br><span style="opacity:.7;font-size:13px">Use “Open in Google Drive” below, or reconnect Google Drive and try again.</span>';
+  img.parentNode.insertBefore(note, img);
+}
 function openMediaLightbox(fileId, imgUrl, webViewLink, group, groupIndex, name){
   currentDriveMediaFileId = fileId;
   setLightboxName(name || (group && group[groupIndex] && group[groupIndex].name) || '');
@@ -7386,7 +7418,7 @@ function openMediaLightbox(fileId, imgUrl, webViewLink, group, groupIndex, name)
     if(nextBtn) nextBtn.style.visibility = 'hidden';
   }
   content.innerHTML = `<div class="dm-stage"><div class="dm-image-wrap" id="drive-lightbox-imgwrap" onclick="driveImageWrapClick(event)">
-      <img id="drive-lightbox-img" src="${esc(imgUrl)}">
+      <img id="drive-lightbox-img" src="${esc(imgUrl)}" onerror="lightboxImgError(this,'${esc(fileId)}')">
       <svg class="dm-draw-layer ${state.drawMode?'active':''}" id="drive-lightbox-draw" viewBox="0 0 1 1" preserveAspectRatio="none"></svg>
       <div class="dm-pins-layer" id="drive-lightbox-pins"></div>
     </div><div class="dm-pin-toolbar" id="drive-lightbox-toolbar"></div></div>`;
