@@ -98,6 +98,7 @@
   .picker-item{display:flex;justify-content:space-between;align-items:center;padding:10px 12px;
     background:var(--surface2);border:1px solid var(--line);border-radius:7px;cursor:pointer;font-size:13px;}
   .picker-item:hover{border-color:var(--ink-faint);}
+  .picker-item .faint{color:var(--pk-dim,var(--ink-faint));}
 
   /* ---- sidebar ---- */
   #sidebar{width:216px;flex:0 0 216px;background:var(--sb-bg,var(--surface));border-right:1px solid var(--sb-line,var(--line));
@@ -140,6 +141,16 @@
   #sidebar .brand-sub,#sidebar .faint,#sidebar .whoami-label,#sidebar .app-version{color:var(--sb-dim,var(--ink-faint));}
   #sidebar .sidebar-foot-inner{border-top-color:var(--sb-line,var(--line));}
   #sidebar .theme-toggle{background:var(--sb-band,var(--surface2));}
+  .pc-lbl2{font-size:10.5px;text-transform:uppercase;letter-spacing:.5px;color:var(--ink-faint);margin:0 0 5px;}
+  #sidebar .pc-lbl2{color:var(--sb-dim,var(--ink-faint));}
+  #sidebar .pc-row .pc-lbl{text-transform:uppercase;letter-spacing:.5px;}
+  .sb-sep{border-top:1px solid var(--line);margin-top:12px;padding-top:12px;}
+  #sidebar .sb-sep{border-top-color:var(--sb-line,var(--line));}
+  .switch-proj-btn{width:100%;display:flex;align-items:center;justify-content:center;gap:9px;padding:9px 8px;border-radius:8px;
+    border:1px solid var(--sb-line,var(--line));background:var(--sb-band,var(--surface2));color:var(--sb-ink,var(--ink));
+    font-size:12px;font-weight:600;letter-spacing:.06em;cursor:pointer;}
+  .switch-proj-btn:hover{border-color:var(--sb-dim,var(--ink-dim));}
+  .switch-proj-btn .sp-ic{font-size:20px;line-height:1;}
   .pc-row{display:flex;align-items:center;gap:5px;flex-wrap:wrap;margin:0 0 10px;}
   .pc-row .pc-lbl{font-size:10.5px;width:100%;color:var(--sb-dim,var(--ink-faint));}
   .pc-dot{width:16px;height:16px;border-radius:50%;border:2px solid transparent;padding:0;cursor:pointer;flex:0 0 auto;}
@@ -149,7 +160,7 @@
   .nav-icon{width:16px;text-align:center;opacity:1;font-size:14px;}
   .sidebar-foot{margin-top:auto;}
   .sidebar-foot-inner{padding-top:14px;border-top:1px solid var(--line);margin-top:10px;}
-  .theme-toggle{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:10px;background:var(--surface2);border-radius:7px;padding:3px;}
+  .theme-toggle{display:grid;grid-template-columns:1fr 1fr;gap:4px;margin-top:0;background:var(--surface2);border-radius:7px;padding:3px;}
   .theme-toggle button{flex:1;border:none;background:none;color:var(--ink-faint);font-size:11.5px;
     font-family:inherit;padding:6px 0;border-radius:5px;cursor:pointer;}
   html[data-theme="dark"] .theme-toggle button[data-mode="dark"],
@@ -852,20 +863,18 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-29 11:57</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-29 12:06</span></div>
       <div class="sidebar-foot-inner">
-      <div class="pc-row" id="pc-row"></div>
-      <div class="whoami-label">You are</div>
-      <div id="whoami"></div>
+      <div class="pc-lbl2">Interface colour</div>
       <div class="theme-toggle" id="theme-toggle">
         <button onclick="setTheme('dark')" data-mode="dark">☾ Dark</button>
         <button onclick="setTheme('light')" data-mode="light">☀ Light</button>
         <button onclick="setTheme('studio')" data-mode="studio">▣ Studio</button>
         <button onclick="setTheme('midnight')" data-mode="midnight">✦ Midnight</button>
       </div>
-      <div style="text-align:center;margin-top:10px">
-        <span class="chat-action-link" style="font-size:11px" onclick="switchProject()">⇄ Switch project</span>
-      </div>
+      <div class="pc-row" id="pc-row" style="margin-top:12px"></div>
+      <div class="sb-sep"><button class="switch-proj-btn" onclick="switchProject()"><span class="sp-ic">⇄</span>SWITCH PROJECT</button></div>
+      <div class="sb-sep"><div id="whoami"></div></div>
       <div style="text-align:center;margin-top:10px;font-size:10px;color:var(--ink-faint)">© 2026 Jacques Frety. All rights reserved.</div>
       </div>
     </div>
@@ -2654,16 +2663,39 @@ async function syncProjColorFromCloud(){
     }
   }catch(e){ console.error(e); }
 }
+function projTintVars(c){
+  const light = (state.theme==='light' || state.theme==='studio');
+  const H = c.h, S = c.s;
+  return light
+    ? {bg:`hsl(${H},${S}%,95%)`, line:`hsl(${H},${Math.round(S*.7)}%,80%)`, band:`hsl(${H},${S}%,89%)`, ink:`hsl(${H},${Math.round(S*.35)}%,16%)`, dim:`hsl(${H},${Math.round(S*.25)}%,32%)`, bar:`hsl(${H},${S}%,45%)`}
+    : {bg:`hsl(${H},${S}%,12%)`, line:`hsl(${H},${Math.round(S*.7)}%,25%)`, band:`hsl(${H},${S}%,19%)`, ink:`hsl(${H},${Math.round(S*.3)}%,94%)`, dim:`hsl(${H},${Math.round(S*.2)}%,76%)`, bar:`hsl(${H},${S}%,48%)`};
+}
+// colours for the "Choose a project" list: this user's choices from the database (so a new device shows them too), cached in this browser
+async function loadProjColorsForPicker(projects){
+  const m = lsGet('projColors', {}) || {};
+  const uid = authUser && authUser.uid;
+  if(db && uid){
+    await Promise.all(projects.map(async p=>{
+      try{
+        const snap = await db.collection('projects').doc(p.id).collection('store').doc('uprefs_'+uid).get();
+        if(snap.exists){ const up = JSON.parse(snap.data().value); if(up && typeof up.color==='string'){ if(up.color) m[p.id]=up.color; else delete m[p.id]; } }
+      }catch(e){ /* keep the browser's copy */ }
+    }));
+    lsSet('projColors', m);
+  }
+  return m;
+}
+function pickerItemStyle(colorKey){
+  const c = PROJ_COLORS.find(x=>x.k===colorKey); if(!c) return '';
+  const v = projTintVars(c);
+  return `background:${v.bg};border-color:${v.line};border-left:4px solid ${v.bar};color:${v.ink};--pk-dim:${v.dim};`;
+}
 function applyProjColor(){
   const sb = document.getElementById('sidebar'); if(!sb) return;
   const names = ['--sb-bg','--sb-line','--sb-band','--sb-ink','--sb-dim','--sb-active-bg','--sb-active-ink'];
   const c = PROJ_COLORS.find(x=>x.k===getProjColorKey());
   if(!c){ names.forEach(n=>sb.style.removeProperty(n)); return; }
-  const light = (state.theme==='light' || state.theme==='studio');
-  const H = c.h, S = c.s;
-  const v = light
-    ? {bg:`hsl(${H},${S}%,95%)`, line:`hsl(${H},${Math.round(S*.7)}%,80%)`, band:`hsl(${H},${S}%,89%)`, ink:`hsl(${H},${Math.round(S*.35)}%,16%)`, dim:`hsl(${H},${Math.round(S*.25)}%,32%)`}
-    : {bg:`hsl(${H},${S}%,12%)`, line:`hsl(${H},${Math.round(S*.7)}%,25%)`, band:`hsl(${H},${S}%,19%)`, ink:`hsl(${H},${Math.round(S*.3)}%,94%)`, dim:`hsl(${H},${Math.round(S*.2)}%,76%)`};
+  const v = projTintVars(c);
   sb.style.setProperty('--sb-bg', v.bg); sb.style.setProperty('--sb-line', v.line); sb.style.setProperty('--sb-band', v.band);
   sb.style.setProperty('--sb-ink', v.ink); sb.style.setProperty('--sb-dim', v.dim);
   sb.style.setProperty('--sb-active-bg', 'var(--gold)'); sb.style.setProperty('--sb-active-ink', 'var(--on-gold)');
@@ -9603,6 +9635,7 @@ async function showPicker(){
   const myEmail = (authUser.email||'').toLowerCase();
   const canCreate = isOwnerEmail(myEmail);
   const projects = canCreate ? allProjects : allProjects.filter(p => Array.isArray(p.memberEmails) && p.memberEmails.includes(myEmail));
+  const pickColors = await loadProjColorsForPicker(projects);
   const dbWarning = db ? '' : `<div class="warn-box">Not connected to the database — check your internet connection and reload.</div>`;
   const createSection = canCreate ? `
       <div class="field" style="margin-top:16px"><label>New project name</label><input id="picker-new-name" placeholder="e.g. 141 Neil Road"></div>
@@ -9625,7 +9658,7 @@ async function showPicker(){
       <h2 style="margin:0 0 4px;font-size:16px;text-align:center">Choose a project</h2>
       <div class="faint" style="text-align:center;margin-bottom:16px">One shared tool, separate data per project</div>
       ${projects.length ? `<div class="picker-list">${projects.map(p=>`
-        <div class="picker-item" onclick="openProject('${p.id}')">
+        <div class="picker-item" style="${pickerItemStyle(pickColors[p.id])}" onclick="openProject('${p.id}')">
           <span class="row" style="gap:10px;justify-content:flex-start;min-width:0">${p.icon?`<img src="${esc(p.icon)}" style="width:30px;height:30px;border-radius:7px;object-fit:cover;flex:none">`:`<span style="width:30px;height:30px;border-radius:7px;flex:none;display:inline-flex;align-items:center;justify-content:center;background:var(--line);color:var(--ink-faint);font-weight:600;font-size:13px">${esc((p.name||'?').trim().charAt(0).toUpperCase())}</span>`}<span>${esc(p.name)}</span></span><span class="faint" style="font-size:11px">${p.createdAt?fmtWhen(p.createdAt):''}</span>
         </div>`).join('')}</div>` : ''}
       ${emptyMsg}
