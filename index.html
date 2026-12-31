@@ -609,6 +609,9 @@
   .dep-checks{display:flex;flex-wrap:wrap;gap:6px;}
   .dep-chip{font-size:11.5px;padding:4px 9px;border-radius:99px;border:1px solid var(--line);
     background:var(--surface2);color:var(--ink-dim);}
+  .asset-pick-q{width:100%;margin-bottom:6px;}
+  .asset-pick-box{max-height:132px;overflow-y:auto;padding:7px;border:1px solid var(--line);border-radius:8px;background:var(--surface);}
+  .asset-pick-none{display:none;font-size:12px;color:var(--ink-faint);padding:2px 4px;}
   .dep-chip.on{background:var(--gold);border-color:var(--gold);color:var(--on-gold);font-weight:600;}
   .warn-box{background:rgba(229,100,106,.12);border:1px solid rgba(229,100,106,.4);color:#F3A2A6;
     padding:9px 11px;border-radius:6px;font-size:12.5px;margin-bottom:13px;}
@@ -863,7 +866,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-29 12:06</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-31 11:59</span></div>
       <div class="sidebar-foot-inner">
       <div class="pc-lbl2">Interface colour</div>
       <div class="theme-toggle" id="theme-toggle">
@@ -4410,12 +4413,29 @@ function assetTasksCell(assetId){
   if(!pr.total) return '<span class="faint" style="font-size:12px">—</span>';
   return `<div style="font-weight:600;font-size:13px">${pr.done}/${pr.total}</div><div style="margin-top:2px">${assetPipelineChips(assetId,true)}</div>`;
 }
+
+/* Long asset lists: a search box + a scrolling box of fixed height (selected assets stay gold). */
+function assetPickBox(chipsHtml, total){
+  return `<div class="asset-pick"><input class="asset-pick-q" placeholder="Search ${total} assets…" oninput="filterAssetPick(this)" autocomplete="off">
+    <div class="asset-pick-box dep-checks">${chipsHtml}<span class="asset-pick-none">No asset matches</span></div></div>`;
+}
+function filterAssetPick(inp){
+  const box = inp.closest('.asset-pick').querySelector('.asset-pick-box');
+  const q = (inp.value||'').trim().toLowerCase(); let shown = 0;
+  box.querySelectorAll('.dep-chip').forEach(c=>{ const ok = !q || c.textContent.toLowerCase().includes(q); c.style.display = ok ? '' : 'none'; if(ok) shown++; });
+  const none = box.querySelector('.asset-pick-none'); if(none) none.style.display = shown ? 'none' : 'block';
+}
 async function toggleTaskAsset(taskId, assetId){
   const t = state.tasks.find(x=>x.id===taskId); if(!t) return;
   const cur = t.assetIds || [];
   t.assetIds = cur.includes(assetId) ? cur.filter(x=>x!==assetId) : cur.concat(assetId); // [] not delete: the merge diff only sees existing keys
   await saveTasks();
+  const q0 = document.querySelector('#drawer .asset-pick-q'), sc0 = document.querySelector('#drawer .asset-pick-box');
+  const qv = q0 ? q0.value : '', sv = sc0 ? sc0.scrollTop : 0;
   document.getElementById('drawer').innerHTML = renderDrawerContent(taskId);
+  const q1 = document.querySelector('#drawer .asset-pick-q'), sc1 = document.querySelector('#drawer .asset-pick-box');
+  if(q1 && qv){ q1.value = qv; filterAssetPick(q1); }
+  if(sc1) sc1.scrollTop = sv;
   renderChat(taskId);
   render();
 }
@@ -5486,7 +5506,7 @@ function renderShotDrawerContent(id, seqIdDefault){
       <div class="field"><label>Playblast link ${link(s?.playblast)}</label><input id="shot-playblast" value="${esc(s?.playblast||'')}" placeholder="Paste a Drive / YouTube link"></div>
       <div class="field"><label>Render folder link ${link(s?.renderFolder)}</label><input id="shot-render" value="${esc(s?.renderFolder||'')}" placeholder="Paste the Drive folder link"></div>
       <div class="field"><label>Assets used in this shot</label>
-        <div class="dep-checks">${state.assets.length ? state.assets.map(a=>`<span class="dep-chip ${assetIds.includes(a.id)?'on':''}" data-shot-asset="${a.id}" onclick="this.classList.toggle('on')">${esc(a.name)}</span>`).join('') : '<span class="faint" style="font-size:12px">No assets yet — create them on the Assets page</span>'}</div>
+        ${state.assets.length ? assetPickBox(state.assets.map(a=>`<span class="dep-chip ${assetIds.includes(a.id)?'on':''}" data-shot-asset="${a.id}" onclick="this.classList.toggle('on')">${esc(a.name)}</span>`).join(''), state.assets.length) : '<div class="dep-checks"><span class="faint" style="font-size:12px">No assets yet — create them on the Assets page</span></div>'}
       </div>
       ${s?`<div class="field"><label>Other tasks for this shot</label>
         ${linked.length?linked.map(t=>`<div class="dash-task-row" style="cursor:pointer" onclick="closeDrawer();openDrawer('${t.id}')"><span class="dash-task-main"><span class="task-id mono">${t.id}</span> ${esc(t.name)}</span><span class="dash-task-side"><span class="statuspill" style="background:${STATUS_HEX[t.status]}30;color:${STATUS_COLOR[t.status]}">${esc(t.status)}</span> <span class="chat-action-link" onclick="event.stopPropagation();unlinkTaskFromShot('${t.id}','${s.id}')">unlink</span></span></div>`).join(''):'<div class="faint" style="font-size:12px">No task linked yet.</div>'}
@@ -8529,7 +8549,7 @@ function drawerSaveButton(){
 }
 function markDrawerDirty(ev){
   const t = ev.target;
-  if(!t || !t.closest || t.closest('#dep-pop,#mention-pop')) return;
+  if(!t || !t.closest || t.closest('#dep-pop,#mention-pop') || (t.matches && t.matches('.asset-pick-q'))) return;   // the asset search box is not an edit
   if(ev.type==='click'){
     const chip = t.closest('.dep-chip'); if(!chip) return;
     const sb = drawerSaveButton(); if(!sb) return;
@@ -8594,8 +8614,8 @@ function renderDrawerContent(taskId){
       ${state.shots.length?`<div class="field"><label>Shot <span class="faint" style="text-transform:none;font-weight:400">(optional)</span></label>
         <select ${t.stageKey?'disabled title="Stage task — belongs to this shot"':''} onchange="updateField('${t.id}','shotId',this.value)"><option value="">—</option>${state.shots.map(sh=>`<option value="${sh.id}" ${t.shotId===sh.id?'selected':''}>${esc(shotLabel(sh))}</option>`).join('')}</select></div>`:''}
 
-      ${state.assets.length?`<div class="field"><label>Assets <span class="faint" style="text-transform:none;font-weight:400">(optional) — the asset(s) this task works on</span></label>
-        <div class="dep-checks">${state.assets.map(a=>`<span class="dep-chip ${(t.assetIds||[]).includes(a.id)?'on':''}" onclick="toggleTaskAsset('${t.id}','${a.id}')">${esc(a.name)}</span>`).join('')}</div>
+      ${state.assets.length?`<div class="field"><label>Assets <span class="faint" style="text-transform:none;font-weight:400">(optional) — the asset(s) this task works on${(t.assetIds||[]).length?` · ${(t.assetIds||[]).length} selected`:''}</span></label>
+        ${assetPickBox(state.assets.map(a=>`<span class="dep-chip ${(t.assetIds||[]).includes(a.id)?'on':''}" onclick="toggleTaskAsset('${t.id}','${a.id}')">${esc(a.name)}</span>`).join(''), state.assets.length)}
       </div>`:''}
 
       <div class="field"><label>Assignees</label>
