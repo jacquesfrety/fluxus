@@ -866,7 +866,7 @@
     <button class="switch-proj-mobile" onclick="switchProject()">⇄ Switch project</button>
     <nav id="nav"></nav>
     <div class="sidebar-foot">
-      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2026-12-31 11:59</span></div>
+      <div class="fluxus-tag">Fluxus <span class="app-version" title="Version of this file">2027-01-01 11:09</span></div>
       <div class="sidebar-foot-inner">
       <div class="pc-lbl2">Interface colour</div>
       <div class="theme-toggle" id="theme-toggle">
@@ -5613,7 +5613,7 @@ async function createTask(){
 const GALLERY_PAGE = 60;
 const GALLERY_VIDEO_RE = /\.(mp4|mov|m4v|webm|avi|mkv)$/i;
 function galleryState(){
-  if(!state.gallery) state.gallery = {items:[], loaded:false, loading:false, error:'', kind:'all', task:'', who:'', limit:GALLERY_PAGE, visible:[]};
+  if(!state.gallery) state.gallery = {items:[], loaded:false, loading:false, error:'', kind:'all', task:'', who:'', q:'', limit:GALLERY_PAGE, visible:[]};
   return state.gallery;
 }
 function galleryOwnerName(o){
@@ -5711,6 +5711,20 @@ function galleryDayLabel(ts){
   if(k(d)===k(y)) return 'Yesterday';
   return d.toLocaleDateString('en-GB',{weekday:'long',day:'numeric',month:'long'});
 }
+// text the Gallery search looks through: file name, the chat message it was posted with, its task (id, name, list, category, linked assets) and who posted it
+function galleryHay(it){
+  const t = it.taskId ? state.tasks.find(x=>x.id===it.taskId) : null;
+  const assets = t ? (t.assetIds||[]).map(id=>{ const a = state.assets.find(x=>x.id===id); return a ? a.name : ''; }) : [];
+  return [it.name, it.text, it.author, it.taskId, t&&t.name, t&&t.taskList, t&&t.category, ...assets].filter(Boolean).join(' ').toLowerCase();
+}
+let _gallerySearchTimer = null;
+function gallerySearchInput(el){
+  clearTimeout(_gallerySearchTimer);
+  _gallerySearchTimer = setTimeout(()=>{
+    const G = galleryState(); G.q = el.value; G.limit = GALLERY_PAGE; render();
+    const n = document.getElementById('gallery-q'); if(n){ n.focus(); const l = n.value.length; try{ n.setSelectionRange(l,l); }catch(e){} }
+  }, 220);
+}
 function renderGalleryView(){
   const G = galleryState();
   // (re)load when: never loaded, or Drive became available since the last load, or the first attempt ran before the app was ready
@@ -5718,13 +5732,16 @@ function renderGalleryView(){
   const teamNames = state.team.map(m=>m.name);
   const authors = [...new Set(G.items.map(i=>i.author).filter(a=>a && teamNames.includes(a)))].sort();
   const taskIds = [...new Set(G.items.map(i=>i.taskId).filter(Boolean))];
+  const qWords = (G.q||'').toLowerCase().split(/\s+/).filter(Boolean);
   const list = G.items.filter(i=>
     (G.kind==='all' || (G.kind==='video')===i.video) &&
-    (!G.task || i.taskId===G.task) && (!G.who || i.author===G.who));
+    (!G.task || i.taskId===G.task) && (!G.who || i.author===G.who) &&
+    (!qWords.length || (h => qWords.every(w=>h.includes(w)))(galleryHay(i))));
   G.visible = list.filter(i=>!i.video);
   const shown = list.slice(0, G.limit);
   const kindBtn = (k,l)=>`<button class="btn btn-sm ${G.kind===k?'btn-gold':'btn-ghost'}" onclick="galleryState().kind='${k}';galleryState().limit=GALLERY_PAGE;render()">${l}</button>`;
   const bar = `<div class="filterbar" style="align-items:center">
+    <input id="gallery-q" type="search" value="${esc(G.q||'')}" placeholder="Search: seat, kitchen, Jerald…" oninput="gallerySearchInput(this)" autocomplete="off" style="width:210px">
     ${kindBtn('all','All')}${kindBtn('image','📷 Photos')}${kindBtn('video','🎬 Videos')}
     <select onchange="galleryState().task=this.value;galleryState().limit=GALLERY_PAGE;render()">
       <option value="">All tasks</option>
@@ -5740,7 +5757,7 @@ function renderGalleryView(){
   if((G.loading || !G.loaded) && !G.items.length) return bar + `<div class="empty-state"><div class="display">Loading…</div>Collecting the latest photos and videos.</div>`;
   if(G.error) return bar + `<div class="empty-state"><div class="display">Oops</div>${esc(G.error)}</div>`;
   const signHint = G.needsSignIn ? `<div class="faint" style="margin:8px 0;font-size:12px">Files in the team Drive are only included when you are signed in. <span class="chat-action-link" onclick="signInGoogleDrive()">Sign in with Google</span></div>` : '';
-  if(!shown.length) return bar + signHint + `<div class="empty-state"><div class="display">Nothing here yet</div>Photos and videos posted in task chats, or uploaded to a task, will appear here.</div>`;
+  if(!shown.length) return bar + signHint + `<div class="empty-state"><div class="display">${G.q?'No match':'Nothing here yet'}</div>${G.q?'No photo or video matches “'+esc(G.q)+'”. The search looks at file names, chat messages, task names and linked assets.':'Photos and videos posted in task chats, or uploaded to a task, will appear here.'}</div>`;
   let html = signHint, lastDay = null;
   shown.forEach(it=>{
     const day = galleryDayLabel(it.ts);
